@@ -55,7 +55,8 @@ typedef enum {
     EVIST_TXN_WRITE_APP_P1,
     EVIST_TXN_WRITE_APP_P0,
     EVIST_TXN_WRITE_APP_P2,
-    EVIST_TXN_READ_START_ANGLE
+    EVIST_TXN_READ_START_ANGLE, EVIST_TXN_READ_BOOST, EVIST_TXN_WRITE_BOOST,
+    EVIST_TXN_CAL_START, EVIST_TXN_CAL_REPORT, EVIST_TXN_TORQUE_ZERO
 } evist_txn_kind_t;
 
 typedef enum {
@@ -66,7 +67,8 @@ typedef enum {
     EVIST_TXN_CHECKSUM_BAD,
     EVIST_TXN_MISMATCH,
     EVIST_TXN_NACK,
-    EVIST_TXN_REJECTED
+    EVIST_TXN_REJECTED,
+    EVIST_TXN_NOT_SENT
 } evist_txn_result_t;
 
 typedef enum {
@@ -98,6 +100,8 @@ typedef struct {
     uint8_t error_len;
     uint32_t final_frame_ms;
     uint8_t p0_read_flag;       /* P0[63] is a flag: written and compared as read */
+    uint8_t boost_flags, boost_seconds;
+    uint8_t cal_requester;
     uint32_t due_ms;
     uint8_t expected[64];
     uint8_t readback[64];
@@ -105,6 +109,10 @@ typedef struct {
 
 void evist_wheel_config_encode(const evist_wheel_config_t *c, uint8_t out[EVIST_WHEEL_PAYLOAD_LEN]);
 void evist_wheel_config_decode(const uint8_t in[EVIST_WHEEL_PAYLOAD_LEN], evist_wheel_config_t *c);
+
+bool evist_ctrl_txn_cal_start(evist_ctrl_txn_t *t, uint32_t now_ms);
+bool evist_ctrl_txn_cal_start_profile(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now_ms);
+bool evist_ctrl_txn_cal_report(evist_ctrl_txn_t *t, uint32_t now_ms);
 
 void evist_ctrl_txn_init(evist_ctrl_txn_t *t);
 bool evist_ctrl_txn_busy(const evist_ctrl_txn_t *t);
@@ -117,6 +125,9 @@ bool evist_ctrl_txn_read_assist(evist_ctrl_txn_t *t, uint32_t now_ms);
 bool evist_ctrl_txn_discover_accel(evist_ctrl_txn_t *t, uint32_t now_ms);
 bool evist_ctrl_txn_read_accel_p0(evist_ctrl_txn_t *t, uint32_t now_ms);
 bool evist_ctrl_txn_read_accel_p2(evist_ctrl_txn_t *t, uint32_t now_ms);
+bool evist_ctrl_txn_read_boost(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now_ms);
+bool evist_ctrl_txn_write_boost(evist_ctrl_txn_t *t, evist_firmware_profile_t profile,
+                                 uint8_t flags, uint8_t seconds, uint32_t now_ms);
 bool evist_ctrl_txn_read_start_angle(evist_ctrl_txn_t *t, uint32_t now_ms);
 bool evist_ctrl_txn_write_assist(evist_ctrl_txn_t *t, const uint8_t block[64],
                                  evist_firmware_profile_t profile, uint32_t now_ms);
@@ -127,6 +138,12 @@ bool evist_ctrl_txn_write_app_p0(evist_ctrl_txn_t *t, const uint8_t block[64],
                                  uint8_t read_flag, uint32_t now_ms);
 bool evist_ctrl_txn_write_app_p2(evist_ctrl_txn_t *t, const uint8_t block[64],
                                  uint32_t now_ms);
+
+bool evist_ctrl_txn_torque_zero(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now_ms);
+/* Torque frames require a live profile and interlock check at dispatch. The
+ * ordinary next_tx deliberately cannot dispatch torque transactions. */
+bool evist_ctrl_txn_torque_next_tx(evist_ctrl_txn_t *t, evist_firmware_profile_t profile,
+                                   bool safe, uint32_t now_ms, bafang_can_frame_t *out);
 
 /* Drive the transaction from the main loop. next_tx yields at most one frame. */
 bool evist_ctrl_txn_next_tx(evist_ctrl_txn_t *t, uint32_t now_ms, bafang_can_frame_t *out);

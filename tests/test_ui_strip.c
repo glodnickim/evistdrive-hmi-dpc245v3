@@ -5,6 +5,7 @@
  * with the host panel (sim/host_lcd.c). */
 
 #include "dpc245_app.h"
+#include "boost.h"
 #include "dpc245_key_sampler.h"
 #include "ui_dashboard.h"
 #include "ui_strip.h"
@@ -31,6 +32,8 @@ typedef struct {
     evist_can_router_t router;
     dpc245_adc_snapshot_t adc;
     dpc245_hwinfo_t hw;
+    uint32_t now;
+    boost_view_t boost;
 } frame_state_t;
 static frame_state_t frame_state;
 static dpc245_ui_status_t status;
@@ -40,14 +43,15 @@ static unsigned captured_strips;
 static void draw(void *ctx) {
     if(ui_strip_capturing())captured_strips++;
     const frame_state_t *s = (const frame_state_t *)ctx;
-    ui_dashboard_draw(s ? &s->app : &app, s ? &s->router : &router,
-                      s ? &s->adc : &adc, s ? &s->hw : &hw, 0u, true, true, true, test_now_ms, &status);
+    ui_dashboard_draw_view(s ? &s->app : &app, s ? &s->router : &router,
+                      s ? &s->adc : &adc, s ? &s->hw : &hw, 0u, true, true, true, s ? s->now : test_now_ms, &status, s ? s->boost : boost_view(&app,test_now_ms));
 }
 static void snapshot_frame(void) {
     frame_state.app = app;
     frame_state.router = router;
     frame_state.adc = adc;
     frame_state.hw = hw;
+    frame_state.now=test_now_ms; frame_state.boost=boost_view(&app,test_now_ms);
 }
 
 static uint16_t touched_x0, touched_x1, touched_y0, touched_y1;
@@ -55,7 +59,10 @@ static bool count_pushes;
 static bool check_walk_tiles;
 static bool walk_tiles_valid;
 static uint16_t pushes_per_strip[UI_STRIPS];
+static unsigned pushes, reset_at;
 static void push(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *px, uint16_t stride) {
+    ++pushes;
+    if (reset_at && pushes == reset_at) { reset_at = 0u; memset(sim_fb,0x5A,sizeof sim_fb); ui_strip_invalidate(); }
     if (check_walk_tiles) {
         bool in_square = x + w <= 80u && y >= 50u && y + h <= 110u;
         if (!in_square) walk_tiles_valid = false;
@@ -104,6 +111,11 @@ static void assert_standard_warning_text(const char *expected) {
     memcpy(sim_fb,panel_save,sizeof(panel_save));
 }
 
+static uint16_t band[3];
+static void draw_band(void *ctx) {
+    (void)ctx;dpc245_lcd_fill(0u);
+    if(band[2])dpc245_lcd_fill_rect(0u,band[0],band[2],band[1],0xFFE0u);
+}
 static uint16_t render(void) { reset_touched(); return ui_strip_render(draw, 0, push); }
 
 typedef struct {
@@ -168,7 +180,69 @@ static void draw_edge(void *ctx) {
     dpc245_lcd_blit_rgb565(10u, 169u, 2u, 2u, edge_px);    /* only row 0 visible */
 }
 
+static void boost_regions(void) {
+    static const uint16_t regions[4][4]={{0,40,80,110},{0,40,80,110},{16,0,240,30},{208,40,272,100}};
+    boost_settings_t settings={7,60,20,0,1};
+    for(unsigned theme=0;theme<4u;theme++) {
+        dpc245_settings_t set;dpc245_settings_defaults(&set);dpc245_app_init(&app,&set);
+        dpc245_set_theme(&app.runtime.settings,(uint8_t)theme);
+        app.screen=DPC245_APP_SCREEN_DASHBOARD;app.assist_level=4u;
+        app.ride_apply_result=EVIST_RIDE_APPLY_OK;
+        boost_reset();boost_set_settings(&settings);uint8_t data[3]={0,1,60};
+        test_now_ms=1000;boost_receive_status(data,3,test_now_ms);
+        ui_strip_invalidate();render();
+        data[2]=9;boost_receive_status(data,3,test_now_ms);assert(render()>0u);
+        assert(touched_x0>=regions[theme][0] && touched_y0>=regions[theme][1]);
+        assert(touched_x1<=regions[theme][2] && touched_y1<=regions[theme][3]);
+        reference();assert(!memcmp(sim_fb,direct,sizeof direct));
+        /* The colour and the digits change in one go, not strip by strip; a cancelled frame leaves
+         * the panel as it was and the next one is complete. */
+        for(unsigned step=0;step<4u;step++) {
+            data[1]=step==3u?0u:1u;data[2]=(uint8_t)(step==0u?60u:step==1u?2u:step==2u?3u:0u);test_now_ms=step==1u?1250u:1500u;
+            boost_receive_status(data,3,test_now_ms);snapshot_frame();memcpy(panel_save,sim_fb,sizeof panel_save);
+            for(unsigned pass=0;pass<2u;pass++) {
+                ui_strip_render_begin(draw,&frame_state,push);unsigned steps=0;
+                while(ui_strip_render_active()) {
+                    assert(!memcmp(sim_fb,panel_save,sizeof panel_save));
+                    if(pass==0u && steps==4u){ui_strip_render_cancel();break;}
+                    (void)ui_strip_render_step(3u);steps++;
+                }
+                if(pass==0u)assert(!memcmp(sim_fb,panel_save,sizeof panel_save));
+            }
+            reference();assert(!memcmp(sim_fb,direct,sizeof direct));
+        }
+        data[1]=1u;
+        /* RX, seconds, blink, Walk, cue and clock all change between individual strips. */
+        data[2]=3;test_now_ms=2000;boost_receive_status(data,3,test_now_ms);snapshot_frame();
+        reference();ui_strip_render_begin(draw,&frame_state,push);
+        unsigned strip=0;
+        while(ui_strip_render_active()) {
+            data[1]=(uint8_t)(strip%4u);data[2]=(uint8_t)(60u-strip);
+            test_now_ms+=251u;boost_receive_status(data,3,test_now_ms);boost_set_cue((strip&1u)!=0u);
+            (void)ui_strip_render_step(1u);strip++;
+        }
+        assert(!memcmp(sim_fb,direct,sizeof direct));
+        /* Ending restores the exact original letter/colour, with no residual digits. */
+        boost_stop();data[1]=0;boost_receive_status(data,3,test_now_ms);render();
+        reference();assert(!memcmp(sim_fb,direct,sizeof direct));
+        memcpy(panel_save,sim_fb,sizeof panel_save);boost_reset();draw(0);
+        assert(!memcmp(sim_fb,panel_save,sizeof panel_save));
+        boost_set_settings(&settings);
+        for(unsigned priority=0;priority<4u;priority++) {
+            app.ride_confirm_pending=priority==0u;app.ride_toast_active=priority==1u;
+            app.ride_apply_result=priority==2u?EVIST_RIDE_APPLY_FAILED:EVIST_RIDE_APPLY_OK;
+            app.temp_warning_sources=priority==3u?1u:0u;app.temp_warning_text_until_ms=test_now_ms+1000u;
+            boost_reset();boost_set_settings(&settings);data[1]=0x13;boost_receive_status(data,3,test_now_ms);
+            draw(0);memcpy(panel_save,sim_fb,sizeof panel_save);
+            data[1]=0;boost_receive_status(data,3,test_now_ms);draw(0);
+            assert(!memcmp(sim_fb,panel_save,sizeof panel_save));
+        }
+    }
+    boost_reset();puts("Boost: four-theme regions, frozen strips and clean RUN exit PASS");
+}
+
 int main(void) {
+    boost_regions();
     char limit_text[6];
     ui_dashboard_temp_limit_text(limit_text,40u);assert(strcmp(limit_text,"40 C")==0);
     ui_dashboard_temp_limit_text(limit_text,99u);assert(strcmp(limit_text,"99 C")==0);
@@ -228,6 +302,32 @@ int main(void) {
     uint16_t sent = render();
     assert(sent == UI_STRIPS * UI_TILES_X);
     assert(memcmp(sim_fb, direct, sizeof(direct)) == 0);
+
+    /* A whole new screen: no loop pass sends more than its own three strips (CAN waits meanwhile). */
+    ui_strip_invalidate();snapshot_frame();ui_strip_render_begin(draw,&frame_state,push);
+    unsigned all=0u;
+    while(ui_strip_render_active()){pushes=0u;(void)ui_strip_render_step(3u);assert(pushes<=3u*UI_TILES_X);all+=pushes;}
+    assert(all==UI_STRIPS*UI_TILES_X && memcmp(sim_fb,direct,sizeof(direct))==0);
+
+    static uint16_t rows[2];
+    for(rows[0]=0u;rows[0]<DPC245_LCD_HEIGHT;rows[0]+=UI_STRIP_H)for(rows[1]=(uint16_t)(rows[0]+UI_STRIP_H);rows[1]<=DPC245_LCD_HEIGHT;rows[1]+=UI_STRIP_H)
+        for(unsigned width=16u;width<=320u;width+=48u) {
+            band[0]=rows[0];band[1]=(uint16_t)(rows[1]-rows[0]);band[2]=0u;(void)ui_strip_render(draw_band,0,push);band[2]=(uint16_t)width;
+            ui_strip_render_begin(draw_band,0,push);unsigned n=0u,sum=0u;
+            while(ui_strip_render_active()){pushes=0u;(void)ui_strip_render_step(3u);assert(pushes<=60u);sum+=pushes;n++;}
+            assert(n<=7u && sum==band[1]/UI_STRIP_H*(width/UI_TILE_W));
+            for(unsigned y=0u;y<DPC245_LCD_HEIGHT;y++)for(unsigned x=0u;x<DPC245_LCD_WIDTH;x++)
+                assert(sim_fb[y][x]==((y>=rows[0]&&y<rows[1]&&x<width)?0xFFE0u:0u));
+        }
+    /* The panel is reset during any single tile of the frame, small steps included. */
+    for(unsigned strips=1u;strips<=3u;strips+=2u)for(unsigned at=1u;at<=60u;at++)for(unsigned rows_n=2u;rows_n<=17u;rows_n+=15u) {
+        band[0]=0u;band[1]=(uint16_t)(rows_n*UI_STRIP_H);band[2]=0u;(void)ui_strip_render(draw_band,0,push);band[2]=320u;
+        ui_strip_render_begin(draw_band,0,push);pushes=0u;reset_at=at;unsigned n=0u;
+        while(ui_strip_render_active()){unsigned before=pushes;(void)ui_strip_render_step((uint16_t)strips);assert(pushes-before<=strips*UI_TILES_X && ++n<80u);}
+        reset_at=0u;
+        for(unsigned y=0u;y<DPC245_LCD_HEIGHT;y++)for(unsigned x=0u;x<DPC245_LCD_WIDTH;x++)assert(sim_fb[y][x]==(y<band[1]?0xFFE0u:0u));
+    }
+    (void)render();
 
     /* 2. Nothing changed: nothing is sent. */
     assert(render() == 0u);
@@ -642,6 +742,28 @@ int main(void) {
     ui_strip_render_begin(draw,&frame_state,push);
     while(ui_strip_render_active())(void)ui_strip_render_step(3u);
     assert(memcmp(sim_fb,direct,sizeof(direct))==0);
+
+    /* A navigation event can cancel an unchanged calibration warning.  The
+     * pending redraw must start a fresh frame at every partial-draw position. */
+    app.screen=DPC245_APP_SCREEN_SETUP;
+    app.setup.step=BIKE_CAL_WARNING;
+    for(unsigned partial=1u;partial<UI_STRIPS;partial++){
+        ui_strip_invalidate();
+        snapshot_frame();
+        ui_strip_render_begin(draw,&frame_state,push);
+        (void)ui_strip_render_step((uint16_t)partial);
+        ui_strip_render_cancel();
+        assert(ui_strip_frame_due(ui_strip_render_active(),true,true,false,false));
+        captured_strips=0u;
+        snapshot_frame();
+        reference();
+        ui_strip_render_begin(draw,&frame_state,push);
+        while(ui_strip_render_active())(void)ui_strip_render_step(3u);
+        assert(captured_strips==UI_STRIPS);
+        assert(memcmp(sim_fb,direct,sizeof(direct))==0);
+    }
+    assert(!ui_strip_frame_due(false,false,true,false,true));
+    puts("warning redraw after cancellation: PASS");
 
     /* A DOWN selection is fully visible before POWER acts on that row. */
     app.screen=DPC245_APP_SCREEN_DISPLAY_MENU;

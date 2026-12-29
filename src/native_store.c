@@ -95,7 +95,11 @@ static void reset_options(evist_native_values_t *v) {
         v->hmi.raw[offset]=defaults.raw[offset];
     }
     dpc245_settings_finalize(&v->hmi);
+    /* The motor type is not an option but a fact about the bike: losing it hides Boost and the
+     * setup wizard and selects the calibration protocol of another motor. */
+    evist_firmware_profile_t profile=v->preferences.firmware_profile;
     evist_preferences_defaults(&v->preferences);
+    if((unsigned)profile<=EVIST_PROFILE_EVISTDRIVE)v->preferences.firmware_profile=profile;
     v->ride=evist_ride_defaults();
 }
 

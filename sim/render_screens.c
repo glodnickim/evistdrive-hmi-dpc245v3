@@ -14,6 +14,8 @@
 #include "dpc245_adc.h"
 #include "st7789_8080.h"
 #include "ui_arc_geometry.h"
+#include "ui_font1.h"
+#include "boost.h"
 #include <stdio.h>
 #include <assert.h>
 #include <string.h>
@@ -33,6 +35,7 @@ static box_t boxes[256];
 static unsigned box_count;
 static unsigned layout_issues;
 static unsigned arc_frame_colours_seen;
+static bool layout_boost_refusal;
 static int check_dashboard_zones;
 static int check_lower_separator = 1;
 static int check_badge_geometry;
@@ -54,6 +57,18 @@ static int speed_cell_seen;
 #define STATUS_ICON_Y1 27
 static void trace_box(int x0, int y0, int x1, int y1, unsigned skipped) {
     if (box_count < sizeof(boxes) / sizeof(boxes[0])) boxes[box_count++] = (box_t){x0, y0, x1, y1, skipped};
+}
+/* Every ADV/setup row value ends at x<=274 (bar ends at 276) and starts after its name. */
+static int adv_probe_calls,adv_probe_x0,adv_probe_x1,adv_probe_chars,adv_probe_name_x1;
+static char adv_probe_text[32];
+static void trace_adv_row(int name_x1,int value_x0,int value_x1,int selected,int chars,const char *text){
+    unsigned t=0u;while(text[t]&&t<sizeof adv_probe_text-1u){adv_probe_text[t]=text[t];t++;}adv_probe_text[t]=0;
+    adv_probe_calls++;adv_probe_x0=value_x0;adv_probe_x1=value_x1;adv_probe_chars=chars;adv_probe_name_x1=name_x1;
+    if(value_x1>274 || value_x0<name_x1){
+        printf("LAYOUT adv row: value %d-%d (name ends %d, selected %d) outside 274 or over name\n",
+               value_x0,value_x1,name_x1,selected);
+        layout_issues++;
+    }
 }
 static void trace_speed_cells(int units_x0,int dot_x,int tenths_x0,int tens_x0,
                               int tens_x1,int units_x1,int tenths_x1,int tens_drawn){
@@ -134,9 +149,9 @@ static void check_layout(const char *name) {
         arc_frame_colours_seen|=offroad?2u:1u;
         check_arc_frame(name,offroad?ARC_FRAME_OFFROAD_COL:ARC_FRAME_LEGAL_COL);
     }
-    int warning_banner=layout_app && layout_app->temp_warning_sources &&
+    int warning_banner=layout_boost_refusal || (layout_app && layout_app->temp_warning_sources &&
         !layout_app->ride_confirm_pending && !layout_app->ride_toast_active &&
-        layout_app->ride_apply_result!=EVIST_RIDE_APPLY_FAILED;
+        layout_app->ride_apply_result!=EVIST_RIDE_APPLY_FAILED);
     if (layout_app && layout_app->screen == DPC245_APP_SCREEN_DASHBOARD &&
         layout_app->power_graph_w > 0u && !(warning_banner&&theme==DPC245_THEME_WEDGE)) {
         int visible = 0;
@@ -339,10 +354,51 @@ static void sample_telemetry(evist_can_router_t *r) {
     t->have_motor_temp = true; t->motor_temp_c = 38;
 }
 
+
+/* Targeted adv_row cases, selected and edited: every prefix length of a long value (so the
+ * x=150 / move-left boundary is crossed), checking placement, retained text and maximal prefix;
+ * an impossible name draws no value. Expected values use the traced name end, not a copy of it. */
+static void adv_row_selftest(void){
+    static const char long_v[]="0123456789ABCDEFGHIJKLMNOPQRSTUVW";
+    char v[40];
+    for(int edit=0;edit<2;edit++){
+        for(unsigned len=1u;len<=33u;len++){
+            for(unsigned k=0u;k<len;k++)v[k]=long_v[k];
+            v[len]=0;
+            adv_probe_calls=0;ui_dashboard_adv_row_probe("TYPE",v,true,edit!=0);
+            int min_vx=adv_probe_name_x1+4;
+            if(adv_probe_calls==1 && adv_probe_name_x1!=8+(int)ui_font1_width(&ui_font1_menu,"TYPE")){printf("LAYOUT adv selftest: name end %d is not 8+width(TYPE)\n",adv_probe_name_x1);layout_issues++;}
+            int n=adv_probe_chars, ok=adv_probe_calls==1 && n>=1 && n<=(int)len;
+            char pre[40];
+            for(int k=0;ok&&k<n;k++)pre[k]=v[k];
+            if(ok){pre[n]=0; ok=strcmp(pre,adv_probe_text)==0;}
+            int w=ok?(int)ui_font1_width(&ui_font1_menu,pre):0;
+            int exp_x=150; if(exp_x>274-w)exp_x=274-w; if(exp_x<min_vx)exp_x=min_vx;
+            if(ok) ok=adv_probe_x0==exp_x && adv_probe_x1==exp_x+w && adv_probe_x1<=274;
+            if(ok && n<(int)len && n<23){pre[n]=v[n];pre[n+1]=0;ok=min_vx+(int)ui_font1_width(&ui_font1_menu,pre)>274;}
+            if(ok && n<(int)len && n>23) ok=0; /* the 24-byte buffer may cut at 23 chars */
+            if(!ok){printf("LAYOUT adv selftest: edit %d len %u -> %d chars '%s' at %d-%d\n",edit,len,n,adv_probe_text,adv_probe_x0,adv_probe_x1);layout_issues++;}
+        }
+    }
+    adv_probe_calls=0;ui_dashboard_adv_row_probe("WWWWWWWWWWWWWWWWWWWWWWWW","5",true,false);
+    if(adv_probe_calls!=0){printf("LAYOUT adv selftest: value drawn over an impossible name\n");layout_issues++;}
+}
+
+/* Compare the actual menu pixels to a literal two-digit reference. */
+static void expect_error_text(unsigned x, unsigned y, const char *text) {
+    for(unsigned row=0;row<17;row++)
+        memset(&sim_fb[row][280],0,32*sizeof(uint16_t));
+    ui_font1_text(&ui_font1_menu,280,14,text,0xFFFFu,0u);
+    for(unsigned row=0;row<17;row++)
+        assert(!memcmp(&sim_fb[y+row][x],&sim_fb[row][280],32*sizeof(uint16_t)));
+}
+
 int main(int argc, char **argv) {
     out_dir = argc > 1 ? argv[1] : "sim/out";
     ui_font1_trace = trace_box;
     ui_dashboard_speed_cells_trace=trace_speed_cells;
+    ui_dashboard_adv_row_trace=trace_adv_row;
+    adv_row_selftest();
 
     dpc245_settings_t settings;
     dpc245_settings_defaults(&settings);
@@ -427,6 +483,14 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof(frames) / sizeof(frames[0]); ++i) {
         const struct frame *f = &frames[i];
         app.screen = f->screen;
+        if(f->screen==DPC245_APP_SCREEN_INFO_ERRORS){
+            const uint8_t codes[]={0,3,0x07,0x10,0x12,0x36,0x25,0x25};
+            for(size_t j=0;j<sizeof(codes);j++){
+                bafang_can_frame_t frame={.id=0x02FF1200u,.dlc=1,.data={codes[j]}};
+                assert(dpc245_runtime_on_can(&app.runtime,&frame));
+            }
+            assert(dpc245_error_count(&app.runtime.settings)==5);
+        }
         app.selection = f->selection;
         app.detail_page = f->detail;
         if (f->adv) {
@@ -439,6 +503,11 @@ int main(int argc, char **argv) {
         ui_dashboard_draw(&app, &router, &adc, &hw, 0u, true, true, true, 0u, &status);
         check_layout(f->name);
         dump(f->name);
+        if(f->screen==DPC245_APP_SCREEN_INFO_ERRORS){
+            const char *expected[]={"07","10","12","36","25"};
+            for(unsigned j=0;j<5;j++) expect_error_text(110,28+j*17,expected[j]);
+            expect_error_text(240,28,"25");
+        }
     }
 
     app.screen=DPC245_APP_SCREEN_ADVANCED;
@@ -1063,6 +1132,95 @@ int main(int argc, char **argv) {
         check_dashboard_zones=0;
     }
 
+    /* Every setup screen uses the production renderer and the same ink-box checks. */
+    app.screen=DPC245_APP_SCREEN_SETUP;check_dashboard_zones=0;
+    bike_setup_open(&app.setup,true,false);
+    app.setup.capacity_mah=60000u;app.setup.current_a=40u;app.setup.p1[0]=52u;
+    for(unsigned step=BIKE_BATTERY_TYPE;step<=BIKE_CAL_STOPPING;++step){
+        app.setup.step=(bike_setup_step_t)step;
+        app.setup.status=step==BIKE_TORQUE_CONFIRM?"STOP / WALK OFF":step==BIKE_TORQUE_WAIT?"WAITING FOR ACK":step==BIKE_TORQUE_RESULT?"NO RESPONSE":step==BIKE_CAL_RESULT?"CAL ERROR":step==BIKE_SAVING?"SAVE FAILED - RETRY":"";
+        app.setup.reason=15u;app.setup.stage=3u;app.setup.due_ms=4000u;
+        char name[40];snprintf(name,sizeof(name),"setup_step_%u",step);
+        box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+        check_layout(name);dump(name);
+    }
+    app.setup.step=BIKE_CAL_WARNING;
+    for(unsigned reason=BIKE_CAL_BLOCK_NONE;reason<=BIKE_CAL_BLOCK_NO_DATA;++reason){
+        app.setup.cal_block=(bike_cal_block_t)reason;
+        app.setup.holding=true;app.setup.hold_ms=0u;
+        char name[40];snprintf(name,sizeof(name),"setup_cal_block_%u",reason);
+        box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+        check_layout(name);dump(name);
+    }
+    /* The motor's result: OK, every reason, cancelled; through the real report path. */
+    for(unsigned reason=0;reason<=17u;++reason){
+        uint8_t report[64]={0};report[3]=1u;report[37]=(uint8_t)(reason<16u?reason:0u);report[38]=reason==16u?2u:3u;
+        app.setup.step=BIKE_CAL_RUNNING;app.setup.start_pending=app.setup.cancel_pending=false;
+        app.setup.active=BIKE_REQ_CAL_REPORT;
+        bike_setup_result(&app.setup,true,report,1000u);
+        if(reason==17u)app.setup.status="START NOT SENT";
+        char name[40];snprintf(name,sizeof(name),"setup_cal_result_%u",reason);
+        box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+        check_layout(name);dump(name);
+    }
+    app.setup.step=BIKE_CAL_STOPPING;app.setup.stop_ms=0u;
+    box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,5000u,&status);
+    check_layout("setup_stop_warning");dump("setup_stop_warning");
+    for(unsigned profile=0;profile<3;profile++) {
+        app.preferences.firmware_profile=(evist_firmware_profile_t)profile;
+        app.screen=DPC245_APP_SCREEN_CAL_MENU;app.selection=0u;
+        char name[40];snprintf(name,sizeof(name),"calibration_menu_%u",profile);
+        box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+        check_layout(name);dump(name);
+    }
+    app.screen=DPC245_APP_SCREEN_SETUP_NEEDED;
+    box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+    check_layout("setup_needed");dump("setup_needed");
+    app.setup_notice_halls=true;
+    box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+    check_layout("setup_needed_position");dump("setup_needed_position");
+    app.setup_notice_halls=false;
+    app.screen=DPC245_APP_SCREEN_SETUP_MENU;app.selection=0u;
+    box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+    check_layout("setup_menu");dump("setup_menu");
+    app.preferences.firmware_profile=EVIST_PROFILE_EVISTDRIVE;
+    check_layout("setup_menu_evistdrive");dump("setup_menu_evistdrive");
+    app.preferences.firmware_profile=EVIST_PROFILE_FAKE_TAXI;
+    check_layout("setup_menu_fake_taxi");dump("setup_menu_fake_taxi");
+    app.screen=DPC245_APP_SCREEN_SETUP;app.setup.step=BIKE_CAL_RUNNING;
+    app.setup.basic_calibration=true;app.setup.start_accepted=true;
+    app.setup.status="WAIT UNTIL MOTOR STOPS";
+    check_layout("setup_cal_wait");dump("setup_cal_wait");
+
+    /* BOOST release gate: every theme, timing/blink phase, refusal and page shape. */
+    static const char *const boost_themes[]={"standard","yellow","arc","wedge"};
+    static const char *const boost_states[]={"60s","9s","last3_on","last3_off","cue",
+        "HOT","BATTERY","LOW_VOLT","ERROR","WALK","MODE","offroad","menu_on","menu_off"};
+    for(unsigned theme=0;theme<4u;theme++)for(unsigned state=0;state<14u;state++) {
+        dpc245_app_init(&app,&settings);dpc245_set_theme(&app.runtime.settings,(uint8_t)theme);
+        app.preferences.firmware_profile=EVIST_PROFILE_EVISTDRIVE;
+        app.screen=DPC245_APP_SCREEN_DASHBOARD;app.assist_level=5;app.power_graph_w=234;
+        app.ride_apply_result=EVIST_RIDE_APPLY_OK;
+        app.ride_indicator=state==11?DPC245_RIDE_IND_OFFROAD:DPC245_RIDE_IND_LEGAL;
+        boost_reset();boost_settings_t bs={7,60,20,0,1};boost_set_settings(&bs);
+        uint32_t now=state==3?2250u:2000u;
+        uint8_t data[3]={0,1,state==1?9u:state==2||state==3?3u:60u};
+        if(state==4){data[1]=0;boost_set_cue(true);}
+        if(state>=5 && state<=10)data[1]=(uint8_t)(3u|((state-4u)<<4));
+        boost_receive_status(data,3,now);
+        if(state>=12){
+            app.screen=DPC245_APP_SCREEN_ADVANCED;
+            evist_advanced_open(&app.advanced,&app.preferences,5);
+            evist_advanced_open_page(&app.advanced,EVIST_ADV_BOOST);
+            if(state==13)app.advanced.boost_flags&=(uint8_t)~1u;
+        }
+        layout_boost_refusal=state>=5 && state<=10;
+        check_dashboard_zones=state<12;check_lower_separator=1;check_badge_geometry=state<12 && theme<2u;
+        char name[64];snprintf(name,sizeof name,"%s_%s",boost_themes[theme],boost_states[state]);
+        box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0,true,true,true,now,&status);
+        check_layout(name);dump(name);
+    }
+    boost_reset();layout_boost_refusal=false;
     ui_boot_splash_draw();
     dump("14_boot_splash");
     if(arc_frame_colours_seen!=3u){printf("LAYOUT: both ARC frame colours were not checked\n");layout_issues++;}

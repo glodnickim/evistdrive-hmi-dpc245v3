@@ -328,13 +328,13 @@ static void check_reset_values(const evist_native_values_t *before,
           p->assist_mode_mask==d->assist_mode_mask&&
           p->temp_view==d->temp_view&&p->motor_temp_limit_c==d->motor_temp_limit_c&&
           p->ctrl_temp_limit_c==d->ctrl_temp_limit_c&&
-          p->firmware_profile==d->firmware_profile&&p->graph_scale_w==d->graph_scale_w&&
+          p->firmware_profile==before->preferences.firmware_profile&&p->graph_scale_w==d->graph_scale_w&&
           p->battery_mask==d->battery_mask&&p->light_mode==d->light_mode&&
           p->light_gain==d->light_gain&&p->light_dwell==d->light_dwell&&
           p->light_threshold==d->light_threshold&&p->light_level==d->light_level&&
           p->panel_mask==d->panel_mask&&p->quick_walk_enabled==d->quick_walk_enabled&&
           p->quick_walk_hold_steps==d->quick_walk_hold_steps,
-          "firmware change resets every preference");
+          "firmware change resets every preference but the motor type");
     check(after->ride.mode==defaults.ride.mode&&after->ride.start==defaults.ride.start&&
           after->ride.last_mode==defaults.ride.last_mode&&
           after->ride.legal_x100==defaults.ride.legal_x100&&
@@ -414,6 +414,7 @@ static void test_version_reset(void){
     first_record(&store,&value);
     value.preferences.assist_level=7u;
     value.preferences.light_gain=8u;
+    value.preferences.firmware_profile=EVIST_PROFILE_EVISTDRIVE;
     value.preferences.motor_temp_limit_c=110u;
     value.ride.mode=EVIST_RIDE_OFFROAD;
     value.ride.offroad_x100=3500u;
@@ -474,6 +475,25 @@ static void test_version_reset(void){
     }
     puts("blank, old, different and same firmware versions; save failure checked");
 }
+static void test_profiles(void){
+    reset_memory();evist_native_store_t store,reboot;evist_native_values_t value,loaded;
+    first_record(&store,&value);
+    for(unsigned profile=0u;profile<3u;profile++) {
+        value.preferences.firmware_profile=(evist_firmware_profile_t)profile;
+        check(evist_native_store_begin(&store,&value),"profile native begin");
+        check(finish_job(&store)==EVIST_NATIVE_OK,"profile native save");
+        check(evist_native_store_init(&reboot,&io,&loaded) &&
+              loaded.preferences.firmware_profile==(evist_firmware_profile_t)profile,"profile native reboot");
+        /* The same record written by the previous display firmware. */
+        uint32_t page=EVIST_NATIVE_FIRST+(uint32_t)store.page*EVIST_NATIVE_PAGE_BYTES;
+        uint8_t saved[32];memcpy(saved,memory+page+111u,32u);
+        memset(memory+page+111u,0xFFu,32u);memcpy(memory+page+111u,"10.35",6u);record_crc(page);
+        check(evist_native_store_init(&reboot,&io,&loaded)&&reboot.options_reset&&
+              loaded.preferences.firmware_profile==(evist_firmware_profile_t)profile,"profile survives an update");
+        memcpy(memory+page+111u,saved,32u);record_crc(page);
+    }
+    puts("native profile 0/1/2 save and reboot checked");
+}
 static void test_temperature_limits(void){
     reset_memory();evist_native_store_t store;evist_native_values_t value,loaded;
     first_record(&store,&value);
@@ -520,6 +540,7 @@ int main(void){
     test_settings_log_upgrade();
     test_version_reset();
     test_erase_wait_deadline();
+    test_profiles();
     test_temperature_limits();
     test_many_saves();test_cuts_and_faults();test_dirty_target_and_retirement();test_import();
     printf("step max wire=%lu B, with full status allowance=%lu B\n",

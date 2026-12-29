@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 PROJECT := evistdrive_hmi
-VERSION := 10.31
+VERSION := 10.39
 # Display target: boards/<target>/ holds everything that differs between displays.
 TARGET ?= dpc245_v3
 BOARD_DIR := boards/$(TARGET)
@@ -26,7 +26,7 @@ GIT_ID := $(GIT_COMMIT)$(GIT_DIRTY)
 INCLUDES := -Iinclude -Iplatform/dpc245 -I$(BOARD_DIR)
 FW_SOURCES := $(sort $(wildcard src/*.c) $(wildcard platform/dpc245/*.c))
 HOST_MODULES := \
- src/advanced_settings.c src/assist_profile.c src/bafang_can.c src/dpc245_clock_tree.c src/bafang_config.c src/bafang_service.c \
+ src/boost.c src/bike_setup.c src/advanced_settings.c src/assist_profile.c src/bafang_can.c src/dpc245_clock_tree.c src/bafang_config.c src/bafang_service.c \
  src/can_router.c src/controller_write.c src/dpc245_app.c src/dpc245_backlight_model.c src/dpc245_ble_proto.c src/dpc245_hmi_service.c \
  src/dpc245_keys.c src/dpc245_key_sampler.c src/dpc245_persist.c src/dpc245_rtc.c src/dpc245_hmi_control.c src/dpc245_runtime.c src/dpc245_settings.c src/dpc245_ble_app.c \
  src/dpc245_tx.c src/dpc245_update.c src/dpc245_v3_profile.c src/evistdrive_adapter.c src/evist_preferences.c \
@@ -75,7 +75,18 @@ probe: $(BUILD)
 images: firmware recovery-fault probe
 
 test: $(BUILD)
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_boost.c $(HOST_MODULES) -o $(BUILD)/test_boost
+	$(BUILD)/test_boost
 	$(PYTHON) tests/check_persistence_service.py
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_bike_setup.c src/bike_setup.c src/assist_profile.c -o $(BUILD)/test_bike_setup
+	$(BUILD)/test_bike_setup
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_bike_setup_transactions.c src/boost.c src/controller_write.c src/bafang_can.c src/bafang_service.c src/assist_profile.c -o $(BUILD)/test_bike_setup_transactions
+	$(BUILD)/test_bike_setup_transactions
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_bike_setup_app.c $(HOST_MODULES) -o $(BUILD)/test_bike_setup_app
+	$(BUILD)/test_bike_setup_app
+	$(PYTHON) tests/test_bike_setup_safety.py
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_torque_calibration.c $(HOST_MODULES) -o $(BUILD)/test_torque_calibration
+	$(BUILD)/test_torque_calibration
 	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror $(INCLUDES) $(HOST_SOURCES) -o $(BUILD)/test_core
 	$(BUILD)/test_core
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_menu_tree.c $(HOST_MODULES) -o $(BUILD)/test_menu_tree
@@ -122,7 +133,7 @@ sim: $(BUILD)
 
 # README gallery: fixed UI states, rendered without a coordinate grid.
 # Intermediate RGB565 frames and PNGs stay in sim/out/screenshots/.
-SCREENSHOT_NAMES := standard_dashboard yellow_dashboard arc_dashboard wedge_dashboard overheat_warning main_menu themes_page temp_view_limits advanced_assist assist_modes
+SCREENSHOT_NAMES := standard_dashboard yellow_dashboard arc_dashboard wedge_dashboard overheat_warning boost_running error_codes main_menu themes_page temp_view_limits advanced_assist assist_modes
 screenshots: $(BUILD)
 	mkdir -p sim/out/screenshots docs/images
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) sim/host_lcd.c sim/render_screenshots.c src/ui_dashboard.c platform/dpc245/minifont.c platform/dpc245/ui_font1.c $(HOST_MODULES) -o $(BUILD)/render_screenshots

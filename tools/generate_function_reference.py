@@ -146,12 +146,13 @@ def main():
     args=ap.parse_args()
     defs,callers=collect(); text=render(defs,callers)
     if args.check:
-        if not OUT.exists() or OUT.read_text()!=text:
+        if not OUT.exists() or OUT.read_text(encoding='utf-8')!=text:
             print('function-reference: FAIL: docs/FUNCTION_REFERENCE.md is not synchronized')
             return 1
         print(f'function-reference: PASS ({len(defs)} functions)')
         return 0
-    OUT.write_text(text)
+    newline = '\r\n' if OUT.exists() and b'\r\n' in OUT.read_bytes() else '\n'
+    OUT.write_text(text, encoding='utf-8', newline=newline)
     print(f'wrote {OUT.relative_to(ROOT)} ({len(defs)} functions)')
     return 0
 if __name__=='__main__': raise SystemExit(main())

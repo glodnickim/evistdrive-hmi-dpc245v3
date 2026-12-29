@@ -1,5 +1,7 @@
 # CAN Protocol
 
+Controller status `0x02FF1200` carries a one-byte code. Error Code displays both hex digits of the raw byte (e.g. `0x25` as `25`). Normal `00` and brake `03` update CTRL without adding history entries.
+
 ## Identifier layout
 
 The application uses 29-bit identifiers with fields:
@@ -78,7 +80,25 @@ requires a stand test before use.
 
 ## Raw controller status channels
 
-Command `0x3202` is retained as one raw byte. This product consumes only byte0 bit0, exposed as `controller_status_bit0`; no physical label is assigned by the firmware. Command `0x3205` retains its first 16 bits as `controller_fast5_raw` for diagnostics.
+Command `0x3202` is retained as one raw byte. Byte0 bit0 is exposed as `controller_status_bit0`; no physical label is assigned by the firmware. With a controller that answers `0x6038`, bytes 1 and 2 carry the [Boost status](#timed-boost). Command `0x3205` retains its first 16 bits as `controller_fast5_raw` for diagnostics.
+
+## Motor calibration
+
+Position calibration uses `0x6200`, WRITE to the controller. In the EVISTDRIVE profile the source is the display (3) with DLC 0; in BAFANG and FAKE TAXI it is the service tool (5) with DLC 5, all bytes zero. It is sent only after the confirmation hold and countdown, with fresh telemetry, wheel and crank stopped and Walk off. While START waits in the CAN mailbox it is withdrawn after 200 ms, on cancel, and at once when one of these conditions ends. Calibration is stopped by an assist-level change in the periodic frame, repeated until the stop is confirmed.
+
+EVISTDRIVE controllers report progress in the 40-byte block `0x6017`, version 3: byte 36 stored-data state (1 nothing stored, 2 position data rejected), byte 37 reason, byte 38 result, byte 39 active stage (0 = not running). Other profiles never receive this query; their end is derived from fresh zero speed and cadence.
+
+Torque-sensor zero is `0x6101`, WRITE from source 5 to the controller, DLC 0. It exists only in the BAFANG and FAKE TAXI profiles and is checked again when the frame is built. An EVistDrive controller takes the same command as a reset of its settings, so the display first reads the controller text `0x6001`. A text that starts with `eVD`, or no answer to two reads, ends the operation without a write.
+
+## Timed Boost
+
+Only the EVISTDRIVE profile reads `0x6038`. A valid answer enables the Boost page and gesture. The 8 bytes are: version 1, flags (bit0 enabled, bit1 all modes, bit2 automatic boost), seconds (10–60, step 10), strength % (5–30), current limit in 0.1 A (0 or 10–160), zero, stored flag, CRC-8 (polynomial `0x07`). SAVE reads the block again, changes only the enabled flag, modes and time, writes it and compares the read-back.
+
+A request is a rising edge of bit1 in byte 2 of the periodic frame `0x6300`, sent in two frames after at least 0.6 s of unchanged level and light. It is dropped after 2.5 s or on a level change. Status `0x3202`: byte 1 low nibble state (0 idle, 1 active, 2 ending, 3 refused), high nibble reason, byte 2 seconds left. A status older than 1 s is ignored.
+
+## Error status
+
+Frames with operation 7 and subcode 0 from the controller, torque sensor or battery carry one status byte. It is shown as two hexadecimal digits, so `0x25` reads as code 25. Values below 4 and the value 6 are not stored in the history.
 
 ## Information queries
 

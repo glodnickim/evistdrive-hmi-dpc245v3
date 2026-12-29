@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "app_config.h"
+#include "boost.h"
 #include "dpc245_board.h"
 #include "dpc245_clock.h"
 #include "st7789_8080.h"
@@ -85,12 +86,12 @@ static uint32_t stage_end(dpc245_app_t *app, unsigned stage, uint32_t start) {
 typedef struct {
     const dpc245_app_t *app; const evist_can_router_t *router;
     const dpc245_adc_snapshot_t *adc; const dpc245_hwinfo_t *hw;
-    uint8_t slot; bool loaded; uint32_t now_ms; dpc245_ui_status_t status;
+    uint8_t slot; bool loaded; uint32_t now_ms; dpc245_ui_status_t status; boost_view_t boost;
 } screen_ctx_t;
 static void screen_draw(void *p){
     const screen_ctx_t *s=(const screen_ctx_t *)p;
-    ui_dashboard_draw(s->app,s->router,s->adc,s->hw,s->slot,s->loaded,
-                      DPC245_APP_PERSIST_WRITE!=0,(DPC245_APP_CAN_TX!=0)||(DPC245_APP_SERVICE_TX!=0),s->now_ms,&s->status);
+    ui_dashboard_draw_view(s->app,s->router,s->adc,s->hw,s->slot,s->loaded,
+                      DPC245_APP_PERSIST_WRITE!=0,(DPC245_APP_CAN_TX!=0)||(DPC245_APP_SERVICE_TX!=0),s->now_ms,&s->status,s->boost);
 }
 static void screen_push(uint16_t x,uint16_t y,uint16_t w,uint16_t h,const uint16_t *px,uint16_t stride){
     dpc245_lcd_set_window(x,y,(uint16_t)(x+w-1u),(uint16_t)(y+h-1u));
@@ -130,15 +131,60 @@ static void controller_config_service(evist_ctrl_txn_t *txn,dpc245_app_t *app,
                                       evist_ride_apply_t *ride,bool *ride_owner,
                                       dpc245_ble_app_t *ble,bool controller_seen,uint32_t now){
     evist_advanced_t *adv=&app->advanced;
+    bool locked=dpc245_app_motor_write_locked(app);
+    if(locked && app->ride_apply_requested) {
+        app->ride_apply_requested=false;app->ride_combo_apply=false;
+        app->ride_apply_result=EVIST_RIDE_APPLY_FAILED;
+        app->ride_last_error=EVIST_TXN_REJECTED;
+    }
+    if(locked && ble->pending_write) {
+        ble->download_status[ble->pending_write==1u?5u:4u]=4u;
+        ble->pending_write=0u;
+    }
+    if(locked && (adv->request==EVIST_ADV_REQ_WRITE_WHEEL ||
+       adv->request==EVIST_ADV_REQ_WRITE_ASSIST || adv->request==EVIST_ADV_REQ_WRITE_ACCEL_P0 ||
+       adv->request==EVIST_ADV_REQ_WRITE_ACCEL_P2 || adv->request==EVIST_ADV_REQ_WRITE_BOOST)) {
+        adv->request=EVIST_ADV_REQ_NONE;
+        evist_advanced_request_failed(adv,"BIKE SETUP BUSY");
+    }
+    if(locked && !*ride_owner && ride->phase!=EVIST_RIDE_APPLY_IDLE) {
+        ride->phase=EVIST_RIDE_APPLY_FAILED;
+        ride->last_result=EVIST_TXN_REJECTED;
+    }
+    /* A write that no node acknowledged stays in the mailbox and would leave when the motor comes
+     * back, long after the screen said it failed. It is withdrawn after 200 ms; calibration START
+     * and torque zero also at once when the wheel or crank moves, Walk is on or the motor data is
+     * old; and any frame whose operation has ended. */
+    static evist_txn_kind_t tracked_kind;
+    static bool tracked;
+    bool withdraw=app->setup.cancel_pending ||
+        (tracked && (txn->kind!=tracked_kind || !evist_ctrl_txn_busy(txn) ||
+                     (tracked_kind==EVIST_TXN_CAL_START && !app->setup.safe) ||
+                     (tracked_kind==EVIST_TXN_TORQUE_ZERO && !dpc245_app_torque_safe(app,now))));
+    dpc245_start_tx_t start_state=dpc245_can_start_service(now,withdraw);
+    bool unresolved=start_state==DPC245_START_PENDING || start_state==DPC245_START_UNKNOWN;
+    app->setup.start_pending=unresolved && tracked && tracked_kind==EVIST_TXN_CAL_START;
+    if(!unresolved) {
+        if(tracked && (start_state==DPC245_START_ABORTED || start_state==DPC245_START_LOST) && txn->kind==tracked_kind && evist_ctrl_txn_busy(txn) &&
+           (tracked_kind!=EVIST_TXN_CAL_START || (app->setup_txn_active && txn->step==EVIST_TXN_STEP_WAIT_ACK))) {
+            txn->result=EVIST_TXN_NOT_SENT;txn->step=EVIST_TXN_STEP_DONE;
+        }
+        tracked=false;
+    }
     evist_adv_request_t req;
-    if((ride->phase==EVIST_RIDE_APPLY_READ || ride->phase==EVIST_RIDE_APPLY_WRITE) &&
+    if(!locked && (ride->phase==EVIST_RIDE_APPLY_READ || ride->phase==EVIST_RIDE_APPLY_WRITE) &&
        txn->step==EVIST_TXN_STEP_IDLE)
         *ride_owner=evist_ride_apply_start_txn(ride,txn,now);
+    if(ride->phase==EVIST_RIDE_APPLY_IDLE && txn->step==EVIST_TXN_STEP_IDLE)
+        (void)dpc245_app_setup_start_txn(app,txn,controller_seen,now);
     if(ride->phase==EVIST_RIDE_APPLY_IDLE && txn->step==EVIST_TXN_STEP_IDLE &&
        evist_advanced_take_request(adv,&req)){
         bool started=false;
         const char *refusal="REQUEST REJECTED";
         switch(req){
+        case EVIST_ADV_REQ_WRITE_BOOST:
+            started=dpc245_app_boost_start_txn(app,txn,now);
+            break;
         case EVIST_ADV_REQ_READ_WHEEL:
             started=evist_ctrl_txn_read_wheel(txn,now);
             break;
@@ -200,25 +246,54 @@ static void controller_config_service(evist_ctrl_txn_t *txn,dpc245_app_t *app,
         }
         if(!started)evist_advanced_request_failed(adv,refusal);
     }
-    if(ride->phase==EVIST_RIDE_APPLY_IDLE && txn->step==EVIST_TXN_STEP_IDLE){
+    if(!locked && ride->phase==EVIST_RIDE_APPLY_IDLE && txn->step==EVIST_TXN_STEP_IDLE){
         ble->controller_seen=controller_seen;
         (void)dpc245_ble_app_start_controller(ble,txn,adv->committed.firmware_profile,now);
+    }
+    /* Discard an obsolete wizard/report transaction before another frame can
+     * leave after switching away from the only profile that supports it. */
+    if(app->setup_txn_active && app->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE &&
+       ((txn->kind==EVIST_TXN_CAL_REPORT && !app->setup.cancel_pending) || txn->kind==EVIST_TXN_READ_ASSIST ||
+        txn->kind==EVIST_TXN_WRITE_APP_P1 || txn->kind==EVIST_TXN_WRITE_WHEEL)) {
+        evist_ctrl_txn_init(txn);app->setup_txn_active=app->setup_boot_active=false;
+        app->setup.active=BIKE_REQ_NONE;
+    }
+    if(app->setup_txn_active && txn->kind==EVIST_TXN_CAL_START &&
+       txn->step==EVIST_TXN_STEP_SEND_WRITE && (app->setup_cancel_tx || app->setup.cancel_pending || !app->setup.safe)){
+        /* Recheck immediately before the frame can leave a delayed mailbox. */
+        evist_ctrl_txn_init(txn);app->setup_txn_active=false;
+        dpc245_app_setup_result(app,EVIST_TXN_NOT_SENT,0,now);
+    }
+    if (txn->kind==EVIST_TXN_WRITE_BOOST && evist_ctrl_txn_busy(txn) &&
+        (locked || app->walk || app->walk_active || app->walk_armed || !boost_available() ||
+         app->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE)) {
+        txn->result=EVIST_TXN_REJECTED; txn->step=EVIST_TXN_STEP_DONE;
     }
     evist_ctrl_txn_tick(txn,now);
     bafang_can_frame_t tx;
     /* A frame is taken from the transaction only when it can leave at once,
      * so a busy mailbox delays it instead of losing it. */
-    if(dpc245_can_tx_idle()&&router->service_ack_count==0u&&
-       evist_ctrl_txn_next_tx(txn,now,&tx))(void)dpc245_can_transmit(&tx);
+    /* Nothing follows a write frame before its fate is known: the rest of a block must not leave
+     * after a withdrawn frame. */
+    bool may_send=dpc245_can_tx_idle()&&router->service_ack_count==0u&&!tracked;
+    bool write_frame=txn->step==EVIST_TXN_STEP_SEND_WRITE;
+    if(may_send && dpc245_app_setup_next_tx(app,txn,now,&tx)) {
+        if(write_frame) {
+            if(dpc245_can_transmit_start(&tx,now)) {
+                tracked=true;tracked_kind=txn->kind;
+                if(txn->kind==EVIST_TXN_CAL_START)app->setup.start_pending=true;
+            } else {txn->result=EVIST_TXN_NOT_SENT;txn->step=EVIST_TXN_STEP_DONE;}
+        } else (void)dpc245_can_transmit(&tx);
+    }
     evist_txn_kind_t kind;
     evist_txn_result_t result;
     uint8_t data[64];
     if(evist_ctrl_txn_take_result(txn,&kind,&result,data)){
         if(kind==EVIST_TXN_WRITE_WHEEL || kind==EVIST_TXN_WRITE_ASSIST ||
            kind==EVIST_TXN_WRITE_APP_P1 || kind==EVIST_TXN_WRITE_APP_P0 ||
-           kind==EVIST_TXN_WRITE_APP_P2){
+           kind==EVIST_TXN_WRITE_APP_P2 || kind==EVIST_TXN_WRITE_BOOST){
             app->last_write_seen=true;
-            app->last_write_command=kind==EVIST_TXN_WRITE_WHEEL?0x3203u:
+            app->last_write_command=kind==EVIST_TXN_WRITE_BOOST?0x6038u:kind==EVIST_TXN_WRITE_WHEEL?0x3203u:
                 kind==EVIST_TXN_WRITE_APP_P0?0x6010u:
                 kind==EVIST_TXN_WRITE_APP_P2?0x6012u:0x6011u;
             app->last_write_acks=txn->ack_count;
@@ -228,7 +303,13 @@ static void controller_config_service(evist_ctrl_txn_t *txn,dpc245_app_t *app,
                 i<txn->error_len?txn->error_payload[i]:0u;
             app->last_write_result=result;
         }
-        if(*ride_owner){
+        if(app->setup_txn_active){
+            dpc245_app_setup_result(app,result,data,now);
+            if(result==EVIST_TXN_OK){
+                dpc245_ble_app_capture_adv_result(ble,kind,result,data);
+                if(kind==EVIST_TXN_WRITE_WHEEL)dpc245_app_ride_wheel_verified(app,data);
+            }
+        }else if(*ride_owner){
             evist_ride_apply_on_result(ride,result,data);
             *ride_owner=false;
         }else if(ble->controller_txn_active){
@@ -371,6 +452,12 @@ int main(void){
     dpc245_app_set_ride(&app,&ride_saved);
     static evist_ride_boot_t ride_boot;evist_ride_boot_init(&ride_boot);
     bool ride_controller_seen=false;
+    bool boost_controller_seen=false;
+    uint32_t boost_controller_ms=0u;
+    evist_firmware_profile_t boost_profile=app.preferences.firmware_profile;
+    static evist_ctrl_txn_t boost_txn;
+    evist_ctrl_txn_init(&boost_txn);
+    boost_reset();
 
     uint8_t brightness=dpc245_brightness_level(&app.runtime.settings);
     if(brightness<1u||brightness>4u)brightness=4u;
@@ -441,7 +528,7 @@ int main(void){
     {   /* First frame after the splash: panel content unknown, send every tile. */
         render_app=app;render_router=router;render_adc=adc;render_hw=hw;
         screen_ctx_t sc={&render_app,&render_router,&render_adc,&render_hw,persist_slot,persist_loaded,millis(),
-            {light.light_on,false,false}};
+            {light.light_on,false,false},boost_view(&render_app,millis())};
         ui_strip_invalidate();
         (void)ui_strip_render(screen_draw,&sc,screen_push);
         if(!ui_strip_render_active())
@@ -471,7 +558,10 @@ int main(void){
         app.runtime.now_ms=millis();
         while(dpc245_can_receive_poll(&f)){
             const uint32_t rx_now=millis();
-            if(bafang_can_id_decode(f.id).src==BAFANG_NODE_CONTROLLER)ride_controller_seen=true;
+            if(bafang_can_id_decode(f.id).src==BAFANG_NODE_CONTROLLER){
+                ride_controller_seen=true;boost_controller_seen=true;boost_controller_ms=rx_now;
+            }
+            evist_ctrl_txn_on_frame(&boost_txn,&f,rx_now);
             evist_ctrl_txn_on_frame(&ctrl_txn,&f,rx_now);
             /* Updater request (CAN contract): hand over at once, no reply. */
             if (dpc245_is_can_update_request(&f))
@@ -565,12 +655,13 @@ int main(void){
             uint32_t key_events=key_sample.events;
             uint32_t key_time=dpc245_key_time_for_pass(key_sample.time_ms,now);
             key_event_seen=true;
-            if(key_events&(DPC245_KEY_EVENT_SETTINGS_CHORD|DPC245_KEY_EVENT_UP_SHORT|
+            if(key_events&(DPC245_KEY_EVENT_SETTINGS_CHORD|DPC245_KEY_EVENT_UP_SHORT|DPC245_KEY_EVENT_UP_MID|
                            DPC245_KEY_EVENT_DOWN_SHORT|DPC245_KEY_EVENT_POWER_SHORT))
                 key_navigation_seen=true;
             static const dpc245_key_event_t order[]={
                 DPC245_KEY_EVENT_SETTINGS_CHORD,
                 DPC245_KEY_EVENT_UP_PRESS,
+                DPC245_KEY_EVENT_UP_MID_REACHED,
                 DPC245_KEY_EVENT_UP_HOLD,
                 DPC245_KEY_EVENT_POWER_DOWN_HOLD,
                 DPC245_KEY_EVENT_DOWN_PRESS,
@@ -581,6 +672,7 @@ int main(void){
                 DPC245_KEY_EVENT_DOWN_HOLD,
                 DPC245_KEY_EVENT_DOWN_RELEASE,
                 DPC245_KEY_EVENT_UP_SHORT,
+                DPC245_KEY_EVENT_UP_MID,
                 DPC245_KEY_EVENT_DOWN_SHORT,
                 DPC245_KEY_EVENT_POWER_SHORT
             };
@@ -590,6 +682,7 @@ int main(void){
             if(key_navigation_seen){navigation_frame_pending=true;break;}
         }
         dpc245_app_down_state(&app,(dpc245_buttons_state()&DPC245_KEY_DOWN)!=0u,now);
+        dpc245_app_setup_inputs(&app,&router.telemetry,dpc245_buttons_state(),now);
         dpc245_app_temperature_sample(&app,&router.telemetry);
         dpc245_app_tick(&app,now);
         dpc245_app_power_graph_tick(&app,bafang_power_w(&router.telemetry),now);
@@ -610,12 +703,12 @@ int main(void){
 #endif
             }
             uint16_t ride_target;
-            if(ride_apply.phase==EVIST_RIDE_APPLY_IDLE &&
+            if(!dpc245_app_motor_write_locked(&app) && ride_apply.phase==EVIST_RIDE_APPLY_IDLE &&
                dpc245_app_take_ride_apply(&app,&ride_target)){
                 evist_ride_apply_begin(&ride_apply,ride_target);
                 app.ride_apply_result=EVIST_RIDE_APPLY_READ;
                 evist_ride_boot_cancel(&ride_boot);
-            }else if(ride_apply.phase==EVIST_RIDE_APPLY_IDLE &&
+            }else if(!dpc245_app_motor_write_locked(&app) && ride_apply.phase==EVIST_RIDE_APPLY_IDLE &&
                      evist_ride_boot_due(&ride_boot,ride_controller_seen,now)){
                 /* A menu edit that changes no target leaves the check running;
                  * one that does requests an apply above, which replaces it. */
@@ -637,6 +730,37 @@ int main(void){
                                       &ble_app,ride_controller_seen,now);
             if(ride_busy && ride_apply.phase==EVIST_RIDE_APPLY_IDLE)
                 evist_ride_boot_finished(&ride_boot,app.ride_apply_result,app.ride_last_error,now);
+        }
+        /* Boost gesture and the later light hold belong to the EVISTDRIVE profile only. */
+        dpc245_keys_set_up_split(&key_sampler.keys,app.preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE);
+        /* Independent low-priority discovery never owns the configuration engine. */
+        if(boost_profile!=app.preferences.firmware_profile ||
+           (boost_controller_seen && (uint32_t)(now-boost_controller_ms)>2000u)) {
+            boost_profile=app.preferences.firmware_profile;
+            boost_reset();evist_ctrl_txn_init(&boost_txn);
+            if((uint32_t)(now-boost_controller_ms)>2000u) boost_controller_seen=false;
+        }
+        dpc245_app_motor_link(&app,boost_controller_seen,now);
+        if(app.walk || app.walk_active || app.walk_armed) boost_stop();
+        boost_request_tick(app.assist_level,app.screen==DPC245_APP_SCREEN_DASHBOARD,now);
+        if(boost_profile==EVIST_PROFILE_EVISTDRIVE && boost_controller_seen) {
+            if(boost_read_due(now) && !dpc245_app_motor_write_locked(&app) &&
+               evist_ctrl_txn_read_boost(&boost_txn,boost_profile,now)) boost_read_started(now);
+            evist_ctrl_txn_tick(&boost_txn,now);
+            if(ctrl_txn.step==EVIST_TXN_STEP_IDLE && dpc245_can_tx_idle() && router.service_ack_count==0u) {
+                bafang_can_frame_t probe;
+                if(evist_ctrl_txn_next_tx(&boost_txn,now,&probe) && !send_normal(&router,&probe)) {
+                    boost_txn.step=EVIST_TXN_STEP_SEND_READ;
+                    if(boost_txn.read_attempts) --boost_txn.read_attempts;
+                }
+            }
+            evist_txn_kind_t bk;evist_txn_result_t br;static uint8_t bd[64];
+            if(evist_ctrl_txn_take_result(&boost_txn,&bk,&br,bd)) {
+                boost_settings_t bs;
+                if(br==EVIST_TXN_OK && boost_decode(bd,8u,&bs)) boost_set_settings(&bs);
+                /* A lost reply is repeated later; only a refusal means "not supported". */
+                else if(br==EVIST_TXN_NACK) { boost_reset();boost_read_started(now); }
+            }
         }
         dpc245_ble_app_apply_advanced_cache(&ble_app,&app.advanced);
         {
@@ -779,6 +903,18 @@ int main(void){
 #endif
 
 #if DPC245_APP_CAN_TX
+        /* Review R2 P2-1: the STOP level is repeated, but at most every 50 ms - the motor
+         * needs 4 consecutive frames, not a flooded bus. */
+        static uint32_t last_cancel_tx_ms;
+        if(app.setup_cancel_tx && dpc245_can_tx_idle() && (uint32_t)(now-last_cancel_tx_ms)>=50u){
+            bafang_can_frame_t cancel;
+            if(bafang_build_hmi_heartbeat_v3(&cancel,app.assist_level_count,app.assist_level,false,light.light_on,0u,1u) &&
+               send_normal(&router,&cancel)){
+                last_cancel_tx_ms=now;
+                boost_heartbeat_sent(cancel.data,now);
+                bike_setup_cancel_sent(&app.setup);
+            }
+        }
         const uint32_t tx_due=dpc245_v3_tx_schedule_poll(&tx_schedule,now);
         for(size_t i=0u;i<dpc245_v3_periodic_can_count;i++){
             const dpc245_v3_periodic_can_t *sp=&dpc245_v3_periodic_can[i];
@@ -786,8 +922,9 @@ int main(void){
                 bafang_can_frame_t tx;
                 uint8_t event_bits = sp->can_id==0x03106300u ?
                                      dpc245_ble_app_take_hmi_event_bits(&ble_app) : 0u;
-                if(dpc245_build_periodic_frame(sp->can_id,&app,light.light_on,event_bits,1u,&tx))
-                    (void)send_normal(&router,&tx);
+                if(dpc245_build_periodic_frame(sp->can_id,&app,light.light_on,event_bits,1u,&tx)) {
+                    if(send_normal(&router,&tx) && sp->can_id==0x03106300u) boost_heartbeat_sent(tx.data,now);
+                }
             }
         }
 #endif
@@ -807,20 +944,30 @@ int main(void){
 #endif
         stage_start=stage_end(&app,ST_BLE_TX,stage_start);
 
+        boost_view_t live_boost=boost_view(&app,now);
+        if(live_boost.mode!=render_ctx.boost.mode || live_boost.seconds!=render_ctx.boost.seconds ||
+           live_boost.frame_yellow!=render_ctx.boost.frame_yellow || live_boost.text!=render_ctx.boost.text)
+            redraw_pending=true;
         if(key_event_seen){
             redraw_pending=true;
             if(key_navigation_seen && ui_strip_render_active()){
                 ui_strip_render_cancel();
             }
         }
-        if(!ui_strip_render_active() && (redraw_pending||(uint32_t)(now-last_draw)>=250u)){
+        bool cal_warning = app.screen==DPC245_APP_SCREEN_SETUP && app.setup.step==BIKE_CAL_WARNING;
+        bool warning_changed = cal_warning && (render_app.screen!=app.screen ||
+            render_app.setup.step!=BIKE_CAL_WARNING || render_app.setup.cal_block!=app.setup.cal_block ||
+            (app.setup.cal_block==BIKE_CAL_BLOCK_NONE &&
+             bike_setup_hold_progress(&render_app.setup,render_ctx.now_ms)!=bike_setup_hold_progress(&app.setup,now)));
+        if(ui_strip_frame_due(ui_strip_render_active(),redraw_pending,cal_warning,
+                              warning_changed,(uint32_t)(now-last_draw)>=250u)){
             render_app=app;
             render_router=router;
             render_adc=adc;
             render_hw=hw;
             render_ctx=(screen_ctx_t){&render_app,&render_router,&render_adc,&render_hw,persist_slot,persist_loaded,now,
                 {light.light_on,have_ble_app_rx && (uint32_t)(now-last_ble_app_rx)<=5000u,
-                 app.runtime.have_controller_error && app.runtime.controller_error>=4u && app.runtime.controller_error!=6u}};
+                 app.runtime.have_controller_error && app.runtime.controller_error>=4u && app.runtime.controller_error!=6u},live_boost};
             ui_strip_render_begin(screen_draw,&render_ctx,screen_push);
             redraw_pending=false;
             last_draw=now;

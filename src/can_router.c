@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "can_router.h"
+#include "boost.h"
 #include <stddef.h>
 void *memset(void *s, int c, size_t n);
 
@@ -23,10 +24,15 @@ void evist_can_router_rx(evist_can_router_t *r, const bafang_can_frame_t *f, uin
     if (r->log_count < EVIST_CAN_LOG_CAPACITY) r->log_count++;
 
     (void)bafang_decode_telemetry(f, &r->telemetry);
+    if ((f->id & 0x1FFFFFFFu) == 0x02F83200u && f->dlc >= 8u)
+        r->telemetry.controller_fast0_rx_ms = now_ms;
     if ((f->id & 0x1FFFFFFFu) == 0x02F83201u && f->dlc >= 8u)
         r->telemetry.controller_fast1_rx_ms = now_ms;
     if ((f->id & 0x1FFFFFFFu) == 0x02F83202u && f->dlc >= 1u)
         r->telemetry.controller_fast2_rx_ms = now_ms;
+
+    if ((f->id & 0x1FFFFFFFu) == 0x02F83202u)
+        boost_receive_status(f->data, f->dlc, now_ms);
 
     /* Service/on-demand responses feed the Information pages. */
     {

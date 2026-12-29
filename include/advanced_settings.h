@@ -20,7 +20,7 @@ typedef enum { EVIST_ADV_KEY_NONE=0, EVIST_ADV_KEY_UP, EVIST_ADV_KEY_DOWN, EVIST
 typedef enum { EVIST_ADV_MENU=0, EVIST_ADV_WHEEL, EVIST_ADV_ASSIST, EVIST_ADV_ACCEL,
                EVIST_ADV_GRAPH, EVIST_ADV_FIRMWARE, EVIST_ADV_BATTERY, EVIST_ADV_LIGHT,
                EVIST_ADV_PANELS, EVIST_ADV_QUICK_WALK, EVIST_ADV_MODE, EVIST_ADV_DIAG,
-               EVIST_ADV_TEMP_VIEW, EVIST_ADV_MODES } evist_adv_screen_t;
+               EVIST_ADV_TEMP_VIEW, EVIST_ADV_MODES, EVIST_ADV_BOOST } evist_adv_screen_t;
 
 /* DIAG is a read-only, page-based screen (no CAN, no writes). */
 #define EVIST_DIAG_PAGES 7u
@@ -35,7 +35,7 @@ typedef enum {
     EVIST_ADV_REQ_READ_ACCEL_P0,
     EVIST_ADV_REQ_READ_ACCEL_P2,
     EVIST_ADV_REQ_WRITE_ACCEL_P0,
-    EVIST_ADV_REQ_WRITE_ACCEL_P2
+    EVIST_ADV_REQ_WRITE_ACCEL_P2, EVIST_ADV_REQ_WRITE_BOOST
 } evist_adv_request_t;
 
 typedef enum { EVIST_ACCEL_UNKNOWN=0, EVIST_ACCEL_PER_LEVEL, EVIST_ACCEL_GLOBAL } evist_accel_mode_t;
@@ -100,6 +100,9 @@ typedef struct {
     uint8_t diag_page;                /* 0..EVIST_DIAG_PAGES-1, read-only */
 
     bool light_runtime_dirty;         /* LIGHT working values must reach the runtime */
+    uint8_t boost_flags, boost_seconds;
+    uint8_t boost_base_flags, boost_base_seconds; /* controller values the page was filled from */
+    bool boost_was_available;
     uint8_t menu_cursor;              /* MENU row to restore when a page returns to it */
     evist_ride_cfg_t ride_working;
     evist_ride_cfg_t ride_committed;
@@ -123,11 +126,14 @@ bool evist_advanced_take_ride(evist_advanced_t *a, evist_ride_cfg_t *out);
 
 /* Controller requests. take_request marks the page busy until on_result. */
 bool evist_advanced_take_request(evist_advanced_t *a, evist_adv_request_t *out);
+bool evist_advanced_wheel_stage(evist_advanced_t *a);
 void evist_advanced_wheel_target(const evist_advanced_t *a, evist_wheel_config_t *out);
 void evist_advanced_on_result(evist_advanced_t *a, evist_txn_kind_t kind,
                               evist_txn_result_t result, const uint8_t data[64]);
 /* Report that a taken request could not even be started. */
 void evist_advanced_request_failed(evist_advanced_t *a, const char *status);
+
+void evist_advanced_boost_sync(evist_advanced_t *a);
 
 /* View helpers */
 size_t evist_advanced_row_count(const evist_advanced_t *a);

@@ -12,6 +12,21 @@ static void *frame_ctx;
 static ui_strip_push_fn frame_push;
 static uint16_t next_strip;
 static uint32_t invalidate_epoch;
+/* Changed tiles wait here and go to the panel together at the end of the frame, so a colour or a
+ * digit changes at once and not strip by strip. In a bigger change (another
+ * screen) the tiles above that number go out at once, so one step sends at most its own strips. */
+static uint16_t held_px[UI_HELD_TILES][UI_STRIP_H * UI_TILE_W];
+static struct { uint8_t strip, tile; } held_at[UI_HELD_TILES];
+static uint16_t held;
+static bool overflow; /* this frame does not fit: its remaining tiles go out at once */
+
+static void held_flush(uint16_t room) {
+    for (; held && room; --room) {
+        --held;
+        frame_push((uint16_t)(held_at[held].tile * UI_TILE_W), (uint16_t)(held_at[held].strip * UI_STRIP_H),
+                   UI_TILE_W, UI_STRIP_H, held_px[held], UI_TILE_W);
+    }
+}
 
 bool ui_strip_capturing(void) { return capturing; }
 
@@ -27,6 +42,7 @@ bool ui_strip_rows(uint16_t *y0, uint16_t *y1) {
 
 void ui_strip_invalidate(void) {
     force_all = true;
+    held = 0u; overflow = false;
     ++invalidate_epoch;
     if (ui_strip_render_active()) next_strip = 0u;
 }
@@ -88,6 +104,8 @@ static uint32_t tile_crc32(uint16_t tx) {
 bool ui_strip_render_active(void) { return frame_draw != 0; }
 
 void ui_strip_render_cancel(void) {
+    /* These never reached the panel: the next frame must not take them for shown. */
+    while (held) { --held; tile_crc[held_at[held].strip][held_at[held].tile] ^= 0xFFFFFFFFu; }
     frame_draw = 0;
     next_strip = 0u;
 }
@@ -98,13 +116,27 @@ void ui_strip_render_begin(void (*draw)(void *ctx), void *ctx, ui_strip_push_fn 
     frame_ctx = ctx;
     frame_push = push;
     next_strip = 0u;
+    overflow = false;
     frame_ops = 0u;
+}
+
+static void frame_done(void) {
+    force_all = false;
+    last_frame_ops = frame_ops;
+    frame_draw = 0;
 }
 
 uint16_t ui_strip_render_step(uint16_t max_strips) {
     uint16_t sent = 0u;
     if (!ui_strip_render_active() || max_strips == 0u) return 0u;
+    if (max_strips > UI_STRIPS) max_strips = UI_STRIPS;
     uint32_t epoch = invalidate_epoch;
+    uint16_t direct = 0u, budget = (uint16_t)(max_strips * UI_TILES_X);
+    if (next_strip == UI_STRIPS) {   /* the held tiles did not fit into the previous step */
+        held_flush(budget);
+        if (epoch == invalidate_epoch && !held) frame_done();
+        return 0u;
+    }
     uint16_t end = (uint16_t)(next_strip + max_strips);
     if (end < next_strip || end > UI_STRIPS) end = UI_STRIPS;
     for (uint16_t s = next_strip; s < end; ++s) {
@@ -116,23 +148,34 @@ uint16_t ui_strip_render_step(uint16_t max_strips) {
             uint32_t crc = tile_crc32(tx);
             if (!force_all && crc == tile_crc[s][tx]) continue;
             tile_crc[s][tx] = crc;
-            frame_push((uint16_t)(tx * UI_TILE_W), strip_y0, UI_TILE_W, UI_STRIP_H,
-                 &strip[0][tx * UI_TILE_W], UI_STRIP_W);
+            if (held == UI_HELD_TILES) overflow = true;
+            if (overflow) {
+                frame_push((uint16_t)(tx * UI_TILE_W), strip_y0, UI_TILE_W, UI_STRIP_H,
+                           &strip[0][tx * UI_TILE_W], UI_STRIP_W);
+                sent++; direct++;
+                continue;
+            }
+            for (uint16_t r = 0u; r < UI_STRIP_H; ++r)
+                for (uint16_t c = 0u; c < UI_TILE_W; ++c)
+                    held_px[held][r * UI_TILE_W + c] = strip[r][tx * UI_TILE_W + c];
+            held_at[held].strip = (uint8_t)s; held_at[held].tile = (uint8_t)tx;
+            ++held;
             sent++;
         }
         if (epoch != invalidate_epoch) return sent;
     }
     next_strip = end;
-    if (next_strip == UI_STRIPS) {
-        force_all = false;
-        last_frame_ops = frame_ops;
-        frame_draw = 0;
-    }
+    /* Never more tiles in one step than its strips hold: CAN waits meanwhile. */
+    if (overflow || (end == UI_STRIPS && held <= budget)) held_flush((uint16_t)(budget - direct));
+    /* The panel may be reset while it is being written: then the frame starts again. */
+    if (epoch == invalidate_epoch && end == UI_STRIPS && !held) frame_done();
     return sent;
 }
 
 uint16_t ui_strip_render(void (*draw)(void *ctx), void *ctx, ui_strip_push_fn push) {
     if (ui_strip_render_active()) return 0u;
     ui_strip_render_begin(draw, ctx, push);
-    return ui_strip_render_step(UI_STRIPS);
+    uint16_t sent = ui_strip_render_step(UI_STRIPS);
+    if (ui_strip_render_active()) (void)ui_strip_render_step(UI_STRIPS);
+    return sent;
 }

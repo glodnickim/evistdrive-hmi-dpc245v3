@@ -77,6 +77,7 @@ typedef struct {
     uint8_t controller_temp_raw; /* 0x3201 byte6, retained for warning diagnostics */
     uint8_t controller_aux_temp_raw; /* 0x3201 byte7 raw; 0 and 0xFF mean no motor sensor */
     int16_t motor_temp_c; /* 0x3201 byte7, decoded with the same -40 C offset */
+    uint32_t controller_fast0_rx_ms; /* last cadence frame */
     uint32_t controller_fast1_rx_ms; /* last complete 0x3201 frame */
     uint8_t battery_pct;
     uint16_t distance_counter_raw; /* 02F83200 data[1..2]; scaling applied by the runtime */

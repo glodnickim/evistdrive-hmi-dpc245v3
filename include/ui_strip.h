@@ -10,7 +10,7 @@
  * split into UI_TILE_W x UI_STRIP_H tiles; a tile is sent to the panel only when its
  * CRC differs from the previous frame. Unchanged parts are never rewritten and the
  * panel is never cleared, so nothing flickers: when one digit changes, only the
- * tiles under that digit are sent. */
+ * tiles under that digit are sent, all together when the frame is complete. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,6 +20,13 @@
 #define UI_TILE_W    16u
 #define UI_TILES_X   (UI_STRIP_W / UI_TILE_W)
 #define UI_STRIPS    (170u / UI_STRIP_H)
+#define UI_HELD_TILES 48u /* 15 KiB: the mode badge, a theme's mode colour or the speed digits */
+
+/* A pending input redraw also applies to the calibration warning screen. */
+static inline bool ui_strip_frame_due(bool active, bool pending, bool warning,
+                                      bool warning_changed, bool periodic_due) {
+    return !active && (pending || (warning ? warning_changed : periodic_due));
+}
 
 /* Writes one tile to the panel. px points at the tile's top-left pixel; rows are
  * stride pixels apart. Called while no strip is being drawn. */

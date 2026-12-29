@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ui_dashboard.h"
+#include "boost.h"
 #include "app_config.h"
 #include "board_config.h"
 #include "minifont.h"
@@ -10,6 +11,7 @@
 #include "dpc245_settings.h"
 #include "bafang_can.h"
 #include "assist_profile.h"
+static boost_view_t frame_boost;
 #include "dpc245_ble_app.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -446,19 +448,25 @@ static void draw_lower_panel(const dpc245_app_t *c,const bafang_telemetry_t *t,b
 
 /* Mode letters: level 0 = 0, 1..5 = E, T, S, S+, B
  * (motor slot map 0,2,4,6,8,9). Levels above 5 show the number. */
-static void draw_mode_badge(uint8_t level,bool offroad,bool walking,uint16_t walk_colour){
+static void draw_mode_badge(uint8_t level,bool offroad,bool walking,uint16_t walk_colour,boost_view_t view){
     const ui_font1_t *f=&ui_font1_badge;
     char label[4]={0};
     if(level==0u){label[0]='0';}
     else if(level<=5u){static const char *const names[6]={"","E","T","S","S+","B"};unsigned n=0u;for(const char *p=names[level];*p&&n<3u;p++)label[n++]=*p;}
     else{label[0]=(char)('0'+level/10u);label[1]=(char)('0'+level%10u);f=&ui_font1_value;}
+    if(view.mode==BOOST_VIEW_RUN){
+        label[0]=(char)('0'+view.seconds/10u);label[1]=(char)('0'+view.seconds%10u);label[2]=0;
+        if(view.seconds<10u){label[0]=label[1];label[1]=0;}
+        f=&ui_font1_value;
+    }
     /* OFFROAD: orange 2 px ring around the frame; LEGAL shows nothing extra. */
     if(offroad)round_rect(9u,41u,68u,68u,24u,RIDE_OFFROAD_COL);
     uint16_t frame_colour=(level==0u||walking)?WHITE:(level<=5u?mode_frame_colours[level]:mode_frame_colours[1]);
+    if(view.frame_yellow)frame_colour=WHITE==0xFFE0u?0x07FFu:0xFFE0u;
     round_rect(11u,43u,64u,64u,22u,frame_colour);
     round_rect(19u,51u,48u,48u,14u,DASH_BG);
     if(walking){label[0]='W';label[1]=0;f=&ui_font1_badge;}
-    if(level==4u&&!walking){
+    if(level==4u&&!walking && view.mode!=BOOST_VIEW_RUN){
         const ui_font1_glyph_t *sg=badge_glyph(&ui_font1_badge,'S');
         const ui_font1_glyph_t *pg=badge_glyph(&ui_font1_badge_plus,'+');
         int total=(int)sg->w+(int)pg->w;
@@ -533,10 +541,10 @@ static void draw_dashboard(const dpc245_app_t *c,const evist_can_router_t *r,con
     ui_font1_text(&ui_font1_small,(uint16_t)(284u-unit_w),58,unit,WHITE,DASH_BG);
     bool walk_pushing=c->walk&&(bafang_walk_bit_fresh(t,now_ms)||(c->down_held&&t->have_speed&&t->speed_centi_kph>=50u));
     draw_mode_badge(c->assist_level,c->ride_indicator==DPC245_RIDE_IND_OFFROAD,c->walk,
-                    walk_pushing?0xFDE9u:WHITE);
+                    walk_pushing?0xFDE9u:WHITE,frame_boost);
     if(dpc245_runtime_service_tip_active(&c->runtime))m_text(150u,112u,"SERVICE",WHITE,DASH_BG,1);
     if(c->ride_confirm_pending || c->ride_toast_active || c->ride_apply_result==EVIST_RIDE_APPLY_FAILED ||
-       temperature_warning_visible(c,now_ms))
+       temperature_warning_visible(c,now_ms) || frame_boost.mode==BOOST_VIEW_REFUSED)
         dpc245_lcd_fill_rect(0u,132u,280u,38u,DASH_BG);
     else draw_lower_panel(c,t,true,now_ms);
     if(temperature_warning_visible(c,now_ms))draw_temperature_warning(c,8u,145u);
@@ -552,6 +560,8 @@ static void draw_dashboard(const dpc245_app_t *c,const evist_can_router_t *r,con
     }else if(c->ride_apply_result==EVIST_RIDE_APPLY_FAILED){
         m_text(8u,140u,"RIDE APPLY",WHITE,DASH_BG,1u);
         m_text(8u,154u,"FAILED",WHITE,DASH_BG,1u);
+    }else if(!temperature_warning_visible(c,now_ms) && frame_boost.mode==BOOST_VIEW_REFUSED){
+        m_text(8u,145u,frame_boost.text,WHITE,DASH_BG,1u);
     }
     draw_power_graph(c);
 }
@@ -582,6 +592,7 @@ static uint8_t power_pct(const dpc245_app_t *c){
     return (uint8_t)(value*100u/scale);
 }
 static uint16_t theme_mode_colour(const dpc245_app_t *c,const bafang_telemetry_t *t,uint32_t now_ms){
+    if(!c->walk && frame_boost.frame_yellow)return 0xFFE0u;
     if(c->walk)return bafang_walk_bit_fresh(t,now_ms)||(c->down_held&&t->have_speed&&t->speed_centi_kph>=50u)?0xFDE9u:WHITE;
     return c->assist_level<=5u?mode_frame_colours[c->assist_level]:DASH_GREEN;
 }
@@ -684,9 +695,9 @@ static void theme_soc_text(const bafang_telemetry_t *t,char value[6]){
     unsigned n=0u;while(value[n]&&n<4u)n++;value[n++]='%';value[n]=0;
 }
 static void theme_banner(const dpc245_app_t *c,uint16_t x,uint16_t y,uint16_t width){
-    if(!(c->ride_confirm_pending||c->ride_toast_active||c->ride_apply_result==EVIST_RIDE_APPLY_FAILED))return;
+    if(!(c->ride_confirm_pending||c->ride_toast_active||c->ride_apply_result==EVIST_RIDE_APPLY_FAILED) && frame_boost.mode!=BOOST_VIEW_REFUSED)return;
     dpc245_lcd_fill_rect(x,y,width,32u,BLACK);
-    const char *line=c->ride_confirm_pending?"OFFROAD?":(c->ride_toast_active?"MODE APPLIED":"RIDE FAILED");
+    const char *line=c->ride_confirm_pending?"OFFROAD?":(c->ride_toast_active?"MODE APPLIED":c->ride_apply_result==EVIST_RIDE_APPLY_FAILED?"RIDE FAILED":frame_boost.text);
     m_text((uint16_t)(x+5u),(uint16_t)(y+7u),line,0xFFE0u,BLACK,1u);
 }
 static void draw_arc(const dpc245_app_t *c,const evist_can_router_t *r,const dpc245_ui_status_t *status,uint32_t now_ms){
@@ -702,7 +713,14 @@ static void draw_arc(const dpc245_app_t *c,const evist_can_router_t *r,const dpc
         dpc245_lcd_fill_rect(outer,y,(uint16_t)(inner-outer),1u,colour);
     }
     theme_status(status,false);
-    ui_font1_text(&ui_font1_title,31u,17,theme_mode_name(c),theme_mode_colour(c,t,now_ms),BLACK);
+    char boost_name[10]="BOOST ";
+    if(frame_boost.mode==BOOST_VIEW_RUN){
+        char digits[6];fmt_u32_5(digits,frame_boost.seconds);
+        unsigned i=0u;while(digits[i] && i<3u){boost_name[6u+i]=digits[i];i++;}boost_name[6u+i]=0;
+    }
+    const char *mode_name=frame_boost.mode==BOOST_VIEW_RUN?boost_name:theme_mode_name(c);
+    if(ui_font1_width(&ui_font1_title,mode_name)>202u)mode_name=boost_name+6;
+    ui_font1_text(&ui_font1_title,31u,17,mode_name,theme_mode_colour(c,t,now_ms),BLACK);
     theme_arc_speed_frame(c->ride_indicator==DPC245_RIDE_IND_OFFROAD);
     theme_speed_arc(c,t);
     char left[6],right[6];const char *ll,*rl,*lu,*ru;
@@ -715,6 +733,7 @@ static void draw_arc(const dpc245_app_t *c,const evist_can_router_t *r,const dpc
         dpc245_lcd_fill_rect(30u,135u,208u,34u,BLACK);
         draw_temperature_warning(c,34u,148u);
     }
+    else if(frame_boost.mode==BOOST_VIEW_REFUSED)theme_banner(c,30u,135u,208u);
     else{
         uint8_t soc=t->have_battery_pct?(t->battery_pct>100u?100u:t->battery_pct):0u;
         char value[6];theme_soc_text(t,value);
@@ -756,6 +775,11 @@ static void draw_wedge(const dpc245_app_t *c,const evist_can_router_t *r,const d
         uint16_t cut=y<55u?(uint16_t)(55u-y):y>85u?(uint16_t)(y-85u):0u;
         dpc245_lcd_fill_rect((uint16_t)(216u+cut),y,(uint16_t)(36u+tip/2u-cut),1u,mode);
     }
+    if(frame_boost.mode==BOOST_VIEW_RUN){
+        char digits[6];fmt_u32_5(digits,frame_boost.seconds);
+        uint16_t w=ui_font1_width(&ui_font1_title,digits);
+        ui_font1_text(&ui_font1_title,(uint16_t)(237u-w/2u),78,digits,BLACK,mode);
+    }else{
     char letter[2]={theme_mode_letter(c),0};
     const ui_font1_glyph_t *glyph=badge_glyph(&ui_font1_badge,letter[0]);
     if(glyph){
@@ -765,6 +789,7 @@ static void draw_wedge(const dpc245_app_t *c,const evist_can_router_t *r,const d
             ui_font1_text(&ui_font1_badge_plus,239u,83,"+",BLACK,mode);
         }
         ui_font1_text(&ui_font1_badge,x,91,letter,BLACK,mode);
+    }
     }
     char left[6],right[6];const char *ll,*rl,*lu,*ru;
     theme_pair(c,t,now_ms,left,right,&ll,&rl,&lu,&ru);
@@ -776,7 +801,7 @@ static void draw_wedge(const dpc245_app_t *c,const evist_can_router_t *r,const d
     theme_right_text(rl,&ui_font1_dashboard,315u,124,0x2945u);
     theme_right_text(ru,&ui_font1_dashboard,315u,138,0x2945u);
     uint8_t pct=power_pct(c);
-    if(!temperature_warning_visible(c,now_ms))for(uint16_t y=148u;y<166u;y++){
+    if(!temperature_warning_visible(c,now_ms) && (banner || frame_boost.mode!=BOOST_VIEW_REFUSED))for(uint16_t y=148u;y<166u;y++){
         uint16_t width=(uint16_t)(169u+theme_isqrt((uint32_t)(y-148u)*129u*129u/17u));
         dpc245_lcd_fill_rect(11u,y,width,1u,0x2104u);
         uint16_t filled=(uint16_t)((uint32_t)width*pct/100u);
@@ -790,12 +815,13 @@ static void draw_wedge(const dpc245_app_t *c,const evist_can_router_t *r,const d
     }
     if(temperature_warning_visible(c,now_ms))draw_temperature_warning(c,10u,149u);
     if(banner)theme_banner(c,10u,103u,200u);
+    else if(!temperature_warning_visible(c,now_ms) && frame_boost.mode==BOOST_VIEW_REFUSED)theme_banner(c,10u,138u,200u);
     (void)now_ms;
 }
 
 static void draw_menu(const dpc245_app_t *c,const char *heading){
     title(heading);
-    size_t count=dpc245_app_menu_count(c->screen);
+    size_t count=dpc245_app_menu_count_for(c);
     size_t first=c->selection>4u?(size_t)c->selection-4u:0u;
     if(count>6u && first+6u>count) first=count-6u;
     for(size_t row=0;row<6u && first+row<count;row++){
@@ -803,7 +829,7 @@ static void draw_menu(const dpc245_app_t *c,const char *heading){
         bool selected=idx==c->selection;
         /* One selection style for every menu: the green bar of ADV SET. */
         if(selected)dpc245_lcd_fill_rect(3,(uint16_t)(y-3u),314,18,MENU_SEL);
-        m_text(8,y,dpc245_app_menu_label(c->screen,idx),WHITE,selected?MENU_SEL:BLACK,1);
+        m_text(8,y,dpc245_app_menu_label_for(c,idx),WHITE,selected?MENU_SEL:BLACK,1);
         if(c->screen==DPC245_APP_SCREEN_THEMES_MENU && idx<4u){
             const char *state=dpc245_app_theme_row_value(c,(uint8_t)idx);
             if(state)m_text(150u,y,state,WHITE,selected?MENU_SEL:BLACK,1u);
@@ -957,12 +983,12 @@ static void draw_errors(const dpc245_app_t *c,const evist_can_router_t *r){
         uint16_t y=(uint16_t)(28u+row*17u);
         size_t idx=first+row;
         m_text(8,y,"E-CODE",DIM,BLACK,1); m_u32(90,y,(uint32_t)(idx+1u),DIM,BLACK,1);
-        if(idx<n) m_u32(110,y,dpc245_error_at(&c->runtime.settings,idx),WHITE,BLACK,1);
+        if(idx<n) m_hex32(110,y,dpc245_error_at(&c->runtime.settings,idx),2,WHITE,BLACK,1);
         else m_text(110,y,"--",DIM,BLACK,1);
     }
-    m_text(182,28,"CTRL",DIM,BLACK,1); if(c->runtime.have_controller_error)m_u32(232,28,c->runtime.controller_error,WHITE,BLACK,1);
-    m_text(182,45,"SENS",DIM,BLACK,1); if(c->runtime.have_sensor_error)m_u32(232,45,c->runtime.sensor_error,WHITE,BLACK,1);
-    m_text(182,62,"BATT",DIM,BLACK,1); if(c->runtime.have_battery_error)m_u32(232,62,c->runtime.battery_error,WHITE,BLACK,1);
+    m_text(182,28,"CTRL",DIM,BLACK,1); if(c->runtime.have_controller_error)m_hex32(240,28,c->runtime.controller_error,2,WHITE,BLACK,1);
+    m_text(182,45,"SENS",DIM,BLACK,1); if(c->runtime.have_sensor_error)m_hex32(240,45,c->runtime.sensor_error,2,WHITE,BLACK,1);
+    m_text(182,62,"BATT",DIM,BLACK,1); if(c->runtime.have_battery_error)m_hex32(240,62,c->runtime.battery_error,2,WHITE,BLACK,1);
     value_u32(134,"CAN RX",r->rx_sequence,0);
     footer("POWER BACK");
 }
@@ -971,21 +997,56 @@ static void draw_trip_reset(void){
 }
 
 
+#ifdef UI_FONT1_TRACE
+void (*ui_dashboard_adv_row_trace)(int name_x1,int value_x0,int value_x1,int selected,int chars,const char *text)=0;
+#endif
+/* Value column x=150; it moves left to end at x<=274 (the selection bar ends at 276) and never
+ * starts before the name. A value that still cannot fit is cut from the right. */
 static void adv_row(uint16_t y,const char *name,const char *value,bool selected,bool edit){
     uint16_t bg=selected?(edit?0xFFE0u:MENU_SEL):BLACK;uint16_t fg=selected?BLACK:WHITE;
     if(selected)dpc245_lcd_fill_rect(3u,(uint16_t)(y-2u),274u,18u,bg);
-    m_text(8u,y,name,fg,bg,1u);if(value)m_text(150u,y,value,fg,bg,1u);
+    m_text(8u,y,name,fg,bg,1u);
+    if(value){
+        uint16_t min_vx=name?(uint16_t)(8u+ui_font1_width(&ui_font1_menu,name)+4u):150u;
+        uint16_t avail=min_vx<274u?(uint16_t)(274u-min_vx):0u;
+        char b[24];unsigned n=0u;
+        while(value[n]&&n<sizeof b-1u){b[n]=value[n];n++;}
+        b[n]=0;
+        while(n>0u&&ui_font1_width(&ui_font1_menu,b)>avail)b[--n]=0;
+        if(n==0u)return;
+        uint16_t vw=ui_font1_width(&ui_font1_menu,b);
+        uint16_t vx=150u;
+        if(vx>(uint16_t)(274u-vw))vx=(uint16_t)(274u-vw);
+        if(vx<min_vx)vx=min_vx;
+        m_text(vx,y,b,fg,bg,1u);
+#ifdef UI_FONT1_TRACE
+        if(ui_dashboard_adv_row_trace)
+            ui_dashboard_adv_row_trace((int)min_vx-4,(int)vx,(int)vx+(int)vw,selected?1:0,(int)n,b);
+#endif
+    }
 }
+#ifdef UI_FONT1_TRACE
+void ui_dashboard_adv_row_probe(const char *name,const char *value,bool selected,bool edit){adv_row(40u,name,value,selected,edit);}
+#endif
 static void adv_u16(char b[8],uint16_t v){char t[6];fmt_u32_5(t,v);unsigned i=0u;while(t[i]&&i<5u){b[i]=t[i];i++;}b[i]=0;}
 /* "25.00" from centi-units (0..655.35) */
 static void adv_centi(char b[8],uint16_t v){
     char t[6];fmt_u32_5(t,(uint16_t)(v/100u));unsigned i=0u;while(t[i]&&i<3u){b[i]=t[i];i++;}
     b[i++]='.';b[i++]=(char)('0'+(v/10u)%10u);b[i++]=(char)('0'+v%10u);b[i]=0;
 }
+/* "14.0" from mAh (100 mAh = 0.1 Ah). */
+static void adv_ah(char b[8],uint16_t capacity_mah){
+    uint16_t tenths=(uint16_t)(capacity_mah/100u);
+    char t[6];fmt_u32_5(t,tenths/10u);unsigned i=0u;while(t[i]&&i<4u){b[i]=t[i];i++;}
+    b[i++]='.';b[i++]=(char)('0'+tenths%10u);b[i]=0;
+}
 static void adv_status_or_footer(const evist_advanced_t *a,const char *hint){
     if(a->status&&a->status[0])m_text(8u,151u,menu_status(a->status),0xFFE0u,BLACK,1u);else footer(hint);
 }
-static void draw_adv_wheel(const evist_advanced_t *a){
+static void setup_status_or_footer(const bike_setup_t *s,const char *hint){
+    if(s->status&&s->status[0])m_text(8u,151u,menu_status(s->status),0xFFE0u,BLACK,1u);else footer(hint);
+}
+static void draw_adv_wheel(const evist_advanced_t *a,bool setup){
     static const char *const names[EVIST_WHEEL_ROWS]={"MAX SPEED","CIRC MM","DIAMETER","SAVE","BACK"};
     for(uint8_t i=0u;i<EVIST_WHEEL_ROWS;i++){
         char v[8]={0};const char *val="";
@@ -993,7 +1054,7 @@ static void draw_adv_wheel(const evist_advanced_t *a){
         else if(i==EVIST_WHEEL_ROW_SPEED){adv_centi(v,a->wheel_speed_centi_kph);val=v;}
         else if(i==EVIST_WHEEL_ROW_CIRC){adv_u16(v,a->wheel_circumference_mm);val=v;}
         else if(i==EVIST_WHEEL_ROW_DIAMETER)val=evist_advanced_wheel_diameter_label(a);
-        adv_row((uint16_t)(42u+i*22u),names[i],val,i==a->cursor,a->edit&&i==a->cursor);
+        adv_row((uint16_t)(42u+i*22u),setup && i==EVIST_WHEEL_ROW_SAVE?"NEXT":names[i],val,i==a->cursor,a->edit&&i==a->cursor);
     }
     if(a->wheel_dirty)m_text(270u,10u,"EDIT",0xFFE0u,BLACK,1u);
     adv_status_or_footer(a,a->edit?"UP/DN VALUE  POWER DONE":"POWER SELECT");
@@ -1272,7 +1333,7 @@ static void draw_advanced(const dpc245_app_t *c,const evist_can_router_t *r,uint
         for(uint8_t row=0u;row<5u;++row){uint8_t idx=(uint8_t)(top+row);adv_row((uint16_t)(42u+row*22u),evist_advanced_menu_label(idx),0,idx==a->cursor,false);}
         footer("UP/DN  POWER SELECT");return;
     }
-    if(a->screen==EVIST_ADV_WHEEL){draw_adv_wheel(a);return;}
+    if(a->screen==EVIST_ADV_WHEEL){draw_adv_wheel(a,c->setup.step==BIKE_WHEEL);return;}
     if(a->screen==EVIST_ADV_ASSIST){draw_adv_assist(a);return;}
     if(a->screen==EVIST_ADV_ACCEL){
         uint8_t rows=(uint8_t)evist_advanced_row_count(a),values=(uint8_t)(rows-2u);
@@ -1302,7 +1363,7 @@ static void draw_advanced(const dpc245_app_t *c,const evist_can_router_t *r,uint
         if(idx==save){name="SAVE";val="";}else if(idx==back){name="BACK";val="";}
         else switch(a->screen){
         case EVIST_ADV_GRAPH:name="SCALE";adv_u16(v,a->working.graph_scale_w);break;
-        case EVIST_ADV_FIRMWARE:name="PROFILE";val=a->working.firmware_profile==EVIST_PROFILE_BAFANG?"BAFANG":"FAKE TAXI";break;
+        case EVIST_ADV_FIRMWARE:name="PROFILE";val=a->working.firmware_profile==EVIST_PROFILE_BAFANG?"BAFANG":a->working.firmware_profile==EVIST_PROFILE_FAKE_TAXI?"FAKE TAXI":"EVISTDRIVE";break;
         case EVIST_ADV_BATTERY:
             if(idx==0u){name="ICON";val=(a->working.battery_mask&EVIST_BATTERY_ICON)?"ON":"OFF";}
             else if(idx==1u){name="SOC %";val=(a->working.battery_mask&EVIST_BATTERY_SOC)?"ON":"OFF";}
@@ -1323,6 +1384,10 @@ static void draw_advanced(const dpc245_app_t *c,const evist_can_router_t *r,uint
                 ui_dashboard_temp_limit_text(v,limit);
             }
             break;
+        case EVIST_ADV_BOOST:
+            if(idx==0u){name="ENABLE";val=(a->boost_flags&1u)?"ON":"OFF";}
+            else if(idx==1u){name="TIME";adv_u16(v,a->boost_seconds);}
+            else{name="MODES";val=(a->boost_flags&2u)?"ALL MODES":"ONLY B";}break;
         case EVIST_ADV_QUICK_WALK:
             if(idx==0u){name="ENABLE";val=a->working.quick_walk_enabled?"ON":"OFF";}else{name="HOLD";uint16_t x=(uint16_t)a->working.quick_walk_hold_steps*5u;v[0]=(char)('0'+x/10u);v[1]='.';v[2]=(char)('0'+x%10u);v[3]='S';v[4]=0;}break;
         case EVIST_ADV_MODES:{
@@ -1344,19 +1409,156 @@ static void draw_advanced(const dpc245_app_t *c,const evist_can_router_t *r,uint
     adv_status_or_footer(a,a->edit?"UP/DN VALUE  POWER DONE":"UP/DN  POWER SELECT");
 }
 
-void ui_dashboard_draw(const dpc245_app_t *c,const evist_can_router_t *r,const dpc245_adc_snapshot_t *a,const dpc245_hwinfo_t *hw,uint8_t slot,bool loaded,bool persist_write_enabled,bool can_tx_enabled,uint32_t now_ms,const dpc245_ui_status_t *status){
-    if(!c||!r)return; apply_theme(c);
+static void draw_setup(const dpc245_app_t *c,uint32_t now) {
+    const bike_setup_t *s=&c->setup;
+    char v[16];
+    if(c->screen==DPC245_APP_SCREEN_SETUP_NEEDED){
+        title("SETUP NEEDED");
+        if(c->setup_notice_halls) {
+            m_text(8,55,"MOTOR POSITION SENSOR",WHITE,BLACK,1);
+            m_text(8,78,"CALIBRATE NOW?",WHITE,BLACK,1);
+        } else m_text(8,55,"START BIKE SETUP?",WHITE,BLACK,1);
+        footer("POWER START  UP/DN SKIP");return;
+    }
+    title(bike_setup_title(s->step));
+    switch(s->step){
+    case BIKE_BATTERY_TYPE:{
+        static const char *const types[]={"36 V / 10S","40 V / 11S","48 V / 13S","52 V / 14S","CUSTOM / KEEP VOLTAGES"};
+        static const char *const names[BIKE_BATTERY_ROWS]={"TYPE","CAPACITY AH","MAX CURRENT A","NEXT","BACK"};
+        for(uint8_t row=0u;row<BIKE_BATTERY_ROWS;++row){
+            char val[16]={0};const char *text="",*name=names[row];
+            if(row==BIKE_BATTERY_ROW_TYPE){
+                unsigned pi=(unsigned)s->preset;
+                if(pi>(unsigned)BIKE_BATTERY_CUSTOM)pi=(unsigned)BIKE_BATTERY_CUSTOM;
+                if(pi==(unsigned)BIKE_BATTERY_CUSTOM)name=types[pi];else text=types[pi];
+            }else if(row==BIKE_BATTERY_ROW_CAPACITY){adv_ah(val,s->capacity_mah);text=val;}
+            else if(row==BIKE_BATTERY_ROW_CURRENT){adv_u16(val,s->current_a);text=val;}
+            adv_row((uint16_t)(42u+row*22u),name,text,row==s->cursor,s->edit&&row==s->cursor);
+        }
+        setup_status_or_footer(s,s->edit?"UP/DN VALUE  POWER DONE":"UP/DN  POWER SELECT");
+        return;
+    }
+    case BIKE_BATTERY_CAPACITY:adv_u16(v,s->capacity_mah);m_text(8,60,v,WHITE,BLACK,2);break;
+    case BIKE_BATTERY_CURRENT:adv_u16(v,s->current_a);m_text(8,60,v,WHITE,BLACK,2);break;
+    case BIKE_SUMMARY:{
+        static const uint8_t volts[]={36u,40u,48u,52u};
+        uint8_t values=s->battery_only?3u:5u,rows=(uint8_t)(values+2u);
+        uint8_t top=s->cursor>4u?(uint8_t)(s->cursor-4u):0u;
+        if(rows>5u&&top+5u>rows)top=(uint8_t)(rows-5u);
+        for(uint8_t row=0u;row<5u&&top+row<rows;++row){
+            uint8_t idx=(uint8_t)(top+row);char val[16]={0};const char *name="";const char *text="";
+            if(idx==values){name="SAVE";}
+            else if(idx==values+1u){name="BACK";}
+            else if(idx==0u){
+                name="BATTERY V";
+                unsigned pi=(unsigned)s->preset;
+                uint16_t shown=pi==(unsigned)BIKE_BATTERY_CUSTOM?s->p1[0]:
+                    (pi<4u?volts[pi]:s->p1[0]);
+                adv_u16(val,shown);text=val;
+            }
+            else if(idx==1u){name="CAPACITY MAH";adv_u16(val,s->capacity_mah);text=val;}
+            else if(idx==2u){name="CURRENT A";adv_u16(val,s->current_a);text=val;}
+            else if(idx==3u){name="WHEEL MM";adv_u16(val,c->advanced.wheel_circumference_mm);text=val;}
+            else {name="LIMIT KM/H";adv_centi(val,c->advanced.wheel_speed_centi_kph);text=val;}
+            adv_row((uint16_t)(42u+row*22u),name,text,idx==s->cursor,false);
+        }
+        setup_status_or_footer(s,"UP/DN  POWER SELECT");
+        return;
+    }
+    case BIKE_TORQUE_CONFIRM:
+        m_text(8,40,"FEET OFF PEDALS",WHITE,BLACK,1);
+        m_text(8,63,"NO LOAD",WHITE,BLACK,1);
+        m_text(8,86,"BAFANG OR FT MOTOR ONLY",WHITE,BLACK,1);break;
+    case BIKE_TORQUE_WAIT:
+    case BIKE_TORQUE_RESULT:m_text(8,55,s->status,WHITE,BLACK,1);break;
+    case BIKE_CAL_INFO:{
+        static const char *const names[BIKE_CAL_ROWS]={"START","SKIP"};
+        for(uint8_t row=0u;row<BIKE_CAL_ROWS;++row)
+            adv_row((uint16_t)(42u+row*22u),names[row],"",row==s->cursor,false);
+        m_text(8,96,"FEET OFF PEDALS",DIM,BLACK,1);
+        m_text(8,118,"CRANK WILL TURN",DIM,BLACK,1);
+        setup_status_or_footer(s,"UP/DN  POWER SELECT");
+        return;
+    }
+    case BIKE_CAL_WARNING: {
+        m_text(8,45,"HOLD",WHITE,BLACK,2);
+        for(uint16_t row=0u;row<9u;++row)
+            dpc245_lcd_fill_rect((uint16_t)(119u-row), (uint16_t)(48u+row), (uint16_t)(1u+2u*row), 1u, WHITE);
+        m_text(140,45,"UP",WHITE,BLACK,2);
+        m_text(8,75,"2 S TO START",WHITE,BLACK,2);
+        if(s->cal_block != BIKE_CAL_BLOCK_NONE)
+            m_text(8,112,bike_setup_block_text(s->cal_block),0xFFE0u,BLACK,1);
+        else {
+            dpc245_lcd_fill_rect(8u,110u,204u,12u,DIM);
+            dpc245_lcd_fill_rect(10u,112u,200u,8u,BLACK);
+            uint16_t fill=(uint16_t)bike_setup_hold_progress(s,now)*2u;
+            if(fill)dpc245_lcd_fill_rect(10u,112u,fill,8u,WHITE);
+        }
+        footer("LIFT WHEEL / FEET OFF"); return;
+    }
+    case BIKE_CAL_COUNTDOWN:
+        adv_u16(v,(uint16_t)(((int32_t)(s->due_ms-now)>0?s->due_ms-now:0u)+999u)/1000u);
+        m_text(8,55,v,WHITE,BLACK,2);m_text(8,100,"ANY KEY CANCEL",DIM,BLACK,1);break;
+    case BIKE_CAL_RUNNING_UNCONFIRMED:
+        m_text(8,45,"NO REPLY",WHITE,BLACK,1);
+        m_text(8,70,"PRESS ANY KEY TO STOP",0xFFE0u,BLACK,1);break;
+    case BIKE_CAL_STOPPING:
+        m_text(8,45,((uint32_t)(now-s->stop_ms)>=5000u)?"STOP NOT CONFIRMED":"STOPPING",0xFFE0u,BLACK,1);
+        if((uint32_t)(now-s->stop_ms)>=5000u)m_text(8,75,"SWITCH OFF BIKE",0xFFE0u,BLACK,1);
+        break;
+    case BIKE_CAL_RUNNING:
+        m_text(8,45,s->status,WHITE,BLACK,1);
+        if(s->basic_calibration) {
+            if(s->start_accepted)m_text(8,70,"START ACCEPTED",DIM,BLACK,1);
+        } else {
+            char step[]="STEP 1 OF 3";step[5]=(char)('0'+(s->stage<1u?1u:s->stage>3u?3u:s->stage));
+            m_text(8,70,step,WHITE,BLACK,1);
+            m_text(8,118,"RESULT WILL SHOW HERE",DIM,BLACK,1);
+        }
+        m_text(8,95,"ANY KEY CANCEL",DIM,BLACK,1);break;
+    case BIKE_CAL_RESULT:
+        if(!s->basic_calibration){
+            bike_cal_verdict_t verdict=bike_setup_verdict(s);
+            uint16_t colour=verdict==BIKE_CAL_OK?0x07E0u:verdict==BIKE_CAL_FAULT?0xF800u:0xFFE0u;
+            const char *word=verdict==BIKE_CAL_OK?"OK":verdict==BIKE_CAL_FAULT?"FAULT":"CANCELLED";
+            dpc245_lcd_fill_rect(8u,36u,296u,44u,colour);
+            (void)ui_font1_text(&ui_font1_title,(uint16_t)(156u-ui_font1_width(&ui_font1_title,word)/2u),67,word,
+                verdict==BIKE_CAL_FAULT?0xFFFFu:BLACK,colour);
+            m_text(8,88,bike_setup_result_text(s),WHITE,BLACK,1);
+            m_text(8,114,"CLOSES IN",DIM,BLACK,1);
+            adv_u16(v,bike_setup_result_left(s,now));m_text(120,114,v,WHITE,BLACK,1);
+            footer("POWER CLOSE");return;
+        }
+        m_text(8,45,s->status,WHITE,BLACK,1);
+        adv_u16(v,s->reason);m_text(8,75,"REASON",DIM,BLACK,1);m_text(120,75,v,WHITE,BLACK,1);break;
+    case BIKE_DONE:m_text(8,60,"DONE",WHITE,BLACK,2);break;
+    default:m_text(8,60,s->status,WHITE,BLACK,1);break;
+    }
+    if(s->status && s->status[0] && (s->step<BIKE_CAL_RUNNING || s->step==BIKE_TORQUE_CONFIRM))m_text(8,132,s->status,0xFFE0u,BLACK,1);
+    if(s->step>=BIKE_TORQUE_CONFIRM && s->step<=BIKE_TORQUE_RESULT){
+        footer(s->step==BIKE_TORQUE_WAIT?"WAITING FOR ACK":
+            s->step==BIKE_TORQUE_RESULT?"POWER / DOWN EXIT":"POWER CONFIRM  DOWN EXIT");return;
+    }
+    footer((s->step>=BIKE_CAL_WARNING && s->step<=BIKE_CAL_RUNNING) || bike_setup_cal_live(s)?"LIFT WHEEL / FEET OFF":"UP/DN VALUE  POWER NEXT");
+}
+
+void ui_dashboard_draw_view(const dpc245_app_t *c,const evist_can_router_t *r,const dpc245_adc_snapshot_t *a,const dpc245_hwinfo_t *hw,uint8_t slot,bool loaded,bool persist_write_enabled,bool can_tx_enabled,uint32_t now_ms,const dpc245_ui_status_t *status,boost_view_t view){
+    if(!c||!r)return; frame_boost=view; apply_theme(c);
     g_menu_screen=c->screen!=DPC245_APP_SCREEN_DASHBOARD;
     uint8_t active_theme=dpc245_theme(&c->runtime.settings);
     if(!(c->screen==DPC245_APP_SCREEN_DASHBOARD &&
          (active_theme==DPC245_THEME_ARC||active_theme==DPC245_THEME_WEDGE)))clear();
-    if(dpc245_app_menu_count(c->screen)>0u)g_white=0xFFFFu;
+    if(dpc245_app_menu_count_for(c)>0u)g_white=0xFFFFu;
     switch(c->screen){
     case DPC245_APP_SCREEN_DASHBOARD:
         if(dpc245_theme(&c->runtime.settings)==DPC245_THEME_ARC)draw_arc(c,r,status,now_ms);
         else if(dpc245_theme(&c->runtime.settings)==DPC245_THEME_WEDGE)draw_wedge(c,r,status,now_ms);
         else draw_dashboard(c,r,status,now_ms);
         break;
+    case DPC245_APP_SCREEN_CAL_MENU: draw_menu(c,"MOTOR CALIBRATION");break;
+    case DPC245_APP_SCREEN_SETUP_MENU: draw_menu(c,"SETUP");break;
+    case DPC245_APP_SCREEN_SETUP:
+    case DPC245_APP_SCREEN_SETUP_NEEDED:draw_setup(c,now_ms);break;
     case DPC245_APP_SCREEN_ROOT_MENU: draw_menu(c,"SETTING");break;
     case DPC245_APP_SCREEN_DISPLAY_MENU: draw_menu(c,"DISPLAY");break;
     case DPC245_APP_SCREEN_BIKE_MENU: draw_menu(c,"BIKE");break;
@@ -1379,4 +1581,8 @@ void ui_dashboard_draw(const dpc245_app_t *c,const evist_can_router_t *r,const d
     default: title("UNKNOWN");break;
     }
     if(!can_tx_enabled)m_text(244,4,"RX",DIM,BLACK,1);
+}
+
+void ui_dashboard_draw(const dpc245_app_t *c,const evist_can_router_t *r,const dpc245_adc_snapshot_t *a,const dpc245_hwinfo_t *hw,uint8_t slot,bool loaded,bool persist_write_enabled,bool can_tx_enabled,uint32_t now_ms,const dpc245_ui_status_t *status){
+    ui_dashboard_draw_view(c,r,a,hw,slot,loaded,persist_write_enabled,can_tx_enabled,now_ms,status,boost_view(c,now_ms));
 }

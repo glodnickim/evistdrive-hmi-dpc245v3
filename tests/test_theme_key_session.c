@@ -128,6 +128,15 @@ static void test_ride_combo_physical_keys(void){
     assert(!app.ride_confirm_pending && !app.ride_apply_requested);
     assert(!keys.overflow);
 
+    /* EVISTDRIVE profile: UP belongs to Boost until 5 s, only then the light. */
+    ride_keys_init(&app,&keys,&settings);
+    dpc245_keys_set_up_split(&keys.keys,true);
+    ride_key_span(&app,DPC245_KEY_UP,1u,4200u);
+    assert(!app.light_toggle_requested);
+    ride_key_span(&app,DPC245_KEY_UP,4201u,5200u);
+    ride_key_span(&app,0u,5201u,5320u);
+    assert(app.light_toggle_requested && app.ride_combo_step==0u && !keys.overflow);
+
     ride_keys_init(&app,&keys,&settings);
     ride_key_span(&app,DPC245_KEY_UP,1u,4200u);
     ride_key_span(&app,0u,4201u,4320u);

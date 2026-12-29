@@ -102,7 +102,7 @@ void evist_assist_edit_bounds(const uint8_t block[EVIST_ASSIST_BLOCK_LEN],
                               evist_assist_column_t column, uint8_t level,
                               uint8_t *lo, uint8_t *hi) {
     uint8_t low = 0u, high = EVIST_ASSIST_VALUE_MAX;
-    if (profile == EVIST_PROFILE_BAFANG) {
+    if ((profile == EVIST_PROFILE_BAFANG || profile == EVIST_PROFILE_EVISTDRIVE)) {
         uint8_t off = evist_assist_column_offset(column);
         uint8_t show = evist_assist_visible_levels(level_count);
         if (level > 1u) low = level_value(block, off, level_count, (uint8_t)(level - 1u));
@@ -126,14 +126,14 @@ bool evist_assist_edit_step(uint8_t block[EVIST_ASSIST_BLOCK_LEN],
     else if (!up && v > lo) --v;
     else return false;
     block[off + slot] = v;
-    if (profile == EVIST_PROFILE_BAFANG) reconcile_hidden(block, level_count, off);
+    if ((profile == EVIST_PROFILE_BAFANG || profile == EVIST_PROFILE_EVISTDRIVE)) reconcile_hidden(block, level_count, off);
     return true;
 }
 
 bool evist_assist_prepare_write(uint8_t block[EVIST_ASSIST_BLOCK_LEN],
                                 evist_firmware_profile_t profile, uint8_t level_count) {
     if (!block) return false;
-    if (profile == EVIST_PROFILE_BAFANG) {
+    if ((profile == EVIST_PROFILE_BAFANG || profile == EVIST_PROFILE_EVISTDRIVE)) {
         if (!visible_monotonic(block, level_count, EVIST_ASSIST_POWER_OFF) ||
             !visible_monotonic(block, level_count, EVIST_ASSIST_SPEED_OFF)) return false;
         reconcile_hidden(block, level_count, EVIST_ASSIST_POWER_OFF);
@@ -149,7 +149,7 @@ bool evist_assist_write_allowed(const uint8_t block[EVIST_ASSIST_BLOCK_LEN],
                                 evist_firmware_profile_t profile) {
     if (!evist_assist_block_valid(block) || !assist_values_in_range(block)) return false;
     if (profile == EVIST_PROFILE_FAKE_TAXI) return true;
-    if (profile != EVIST_PROFILE_BAFANG) return false;
+    if (profile != EVIST_PROFILE_BAFANG && profile != EVIST_PROFILE_EVISTDRIVE) return false;
     return evist_assist_column_monotonic(block, EVIST_ASSIST_COLUMN_POWER) &&
            evist_assist_column_monotonic(block, EVIST_ASSIST_COLUMN_SPEED);
 }

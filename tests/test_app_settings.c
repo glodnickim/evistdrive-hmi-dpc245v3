@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "app_config.h"
+#include "boost.h"
 #include "assist_profile.h"
 #include "dpc245_ble_app.h"
 #include "dpc245_settings.h"
@@ -732,7 +733,31 @@ static void test_accel_page_edit(void) {
 
 #if EVIST_ENABLE_CONFIG_WRITES
 /* The menu and the phone both write the whole P0 block. */
-static void test_menu_phone_p0_share(void) {
+static void test_evistdrive_phone_assist(void) {
+    for(unsigned descending=0;descending<2u;descending++) {
+        dpc245_ble_app_t b;dpc245_ble_app_init(&b);
+        b.download_status[5]=b.download_status[6]=3u;memcpy(b.p1,p1_log,64u);
+        for(unsigned j=0;j<9u;j++) {
+            b.a3[215u+j]=50u;
+            b.a3[225u+j]=(uint8_t)(10u+j*10u);
+        }
+        if(descending)b.a3[216]=0u; /* SPEED byte 50 below byte 49 */
+        dpc245_app_t app={0};dpc245_settings_t st;dpc245_settings_defaults(&st);dpc245_app_init(&app,&st);
+        app.advanced.committed.firmware_profile=EVIST_PROFILE_EVISTDRIVE;
+        evist_can_router_t router;evist_can_router_init(&router);
+        dpc245_hmi_identity_records_t id;dpc245_hmi_identity_records_init(&id);
+        dpc245_update_t update;dpc245_update_init(&update);
+        dpc245_ble_app_result_t result;
+        dpc245_ble_frame_t q={.class_id=0x11u,.command_id=0xA3u,.operation=2u,.selector=226u,.length=1u};
+        q.payload[0]=20u;
+        assert(dpc245_ble_app_handle(&b,&q,&app,&router,&id,false,&update,&result)==!descending);
+        assert(b.pending_write==(!descending?1u:0u));
+        if(!descending)assert(evist_assist_write_allowed(b.write_candidate,EVIST_PROFILE_EVISTDRIVE));
+    }
+    puts("EVISTDRIVE phone SPEED ordering at queue boundary PASS");
+}
+
+static void test_menu_phone_p0_share(evist_firmware_profile_t profile) {
     dpc245_ble_app_t b; dpc245_ble_app_init(&b);
     evist_ctrl_txn_t t; evist_ctrl_txn_init(&t);
     b.controller_seen = true; b.per_level = true; b.discovery_done = true;
@@ -746,12 +771,12 @@ static void test_menu_phone_p0_share(void) {
     b.pending_write = 2u;
     /* A verified menu save then set ratio 4 and acceleration 5 elsewhere. */
     b.p0[10] = 4u; b.p0[3] = 5u;
-    assert(dpc245_ble_app_start_controller(&b, &t, EVIST_PROFILE_BAFANG, 1000u));
+    assert(dpc245_ble_app_start_controller(&b, &t, profile, 1000u));
     assert(b.write_candidate[10] == 4u && b.write_candidate[63] == 1u);
     assert(b.write_candidate[2] == 7u && t.expected[10] == 4u && t.expected[2] == 7u);
 
     /* An open page follows a phone write unless it holds unsaved edits. */
-    evist_preferences_t prefs; evist_preferences_defaults(&prefs);
+    evist_preferences_t prefs; evist_preferences_defaults(&prefs);prefs.firmware_profile=profile;
     evist_advanced_t a = {0};
     uint8_t p0[64]; memcpy(p0, b.p0, 64u);
     evist_advanced_open(&a, &prefs, 5u);
@@ -846,6 +871,16 @@ static void test_accel_ratio_write(void) {
 #endif
 
 int main(void) {
+    boost_settings_t bs={7,60,20,0,1};boost_reset();boost_set_settings(&bs);
+    evist_ctrl_txn_t boost_txn;evist_ctrl_txn_init(&boost_txn);
+    assert(evist_ctrl_txn_write_boost(&boost_txn,EVIST_PROFILE_EVISTDRIVE,3,60,0)==(EVIST_ENABLE_CONFIG_WRITES!=0));
+    evist_advanced_t boost_page={0};evist_advanced_open_page(&boost_page,EVIST_ADV_BOOST);
+    boost_page.cursor=3;evist_advanced_key(&boost_page,EVIST_ADV_KEY_POWER);
+    assert((boost_page.request==EVIST_ADV_REQ_WRITE_BOOST)==(EVIST_ENABLE_CONFIG_WRITES!=0));
+#if !EVIST_ENABLE_CONFIG_WRITES
+    assert(!strcmp(boost_page.status,"WRITES DISABLED IN THIS BUILD"));
+#endif
+    boost_reset();
     assert(evist_assist_checksum(p1_log) == p1_log[63]);
     test_download();
     test_download_retry();
@@ -859,7 +894,9 @@ int main(void) {
     test_accel_page_edit();
 #if EVIST_ENABLE_CONFIG_WRITES
     test_accel_ratio_write();
-    test_menu_phone_p0_share();
+    test_evistdrive_phone_assist();
+    test_menu_phone_p0_share(EVIST_PROFILE_BAFANG);
+    test_menu_phone_p0_share(EVIST_PROFILE_EVISTDRIVE);
 #endif
     return 0;
 }

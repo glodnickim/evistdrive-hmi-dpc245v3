@@ -8,6 +8,7 @@
 #include "dpc245_settings.h"
 #include "ui_dashboard.h"
 #include "can_router.h"
+#include "boost.h"
 #include "advanced_settings.h"
 #include "assist_profile.h"
 #include "dpc245_hwinfo.h"
@@ -110,6 +111,26 @@ int main(int argc, char **argv) {
     if (!save_frame("overheat_warning", 1000u)) return 1;
     app.temp_warning_sources = 0u;
 
+    /* Boost running on mode S, 24 s left. */
+    {
+        const boost_settings_t boost = { 7u, 30u, 20u, 0u, 1u };
+        const uint8_t running[3] = { 0u, 1u, 24u };
+        set_dashboard(DPC245_THEME_STANDARD, 3u, 0u, 700u, false);
+        boost_reset();
+        boost_set_settings(&boost);
+        boost_receive_status(running, sizeof(running), 1000u);
+        if (!save_frame("boost_running", 1000u)) return 1;
+        boost_reset();
+    }
+
+    app.screen = DPC245_APP_SCREEN_INFO_ERRORS;
+    (void)dpc245_error_push(&app.runtime.settings, 0x08u);
+    (void)dpc245_error_push(&app.runtime.settings, 0x25u);
+    app.runtime.have_controller_error = true;
+    app.runtime.controller_error = 0x25u;
+    if (!save_frame("error_codes", 1000u)) return 1;
+    app.runtime.have_controller_error = false;
+
     app.screen = DPC245_APP_SCREEN_ROOT_MENU;
     app.selection = 0u;
     if (!save_frame("main_menu", 1000u)) return 1;
@@ -152,6 +173,6 @@ int main(int argc, char **argv) {
     app.advanced.cursor = 3u;
     if (!save_frame("assist_modes", 1000u)) return 1;
 
-    puts("screenshots: ten frames rendered");
+    puts("screenshots: twelve frames rendered");
     return 0;
 }

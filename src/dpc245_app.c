@@ -1,17 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "dpc245_app.h"
+#include "boost.h"
+#include "app_config.h"
 #include <stddef.h>
 
 static const char *const root_menu[] = {
-    "DISPLAY", "BIKE", "INFORMATION", "EXIT"
+    "DISPLAY", "BIKE", "INFORMATION", "SETUP", "EXIT"
 };
+static const char *const setup_menu[] = {"BIKE SETUP", "MOTOR CALIBRATION", "BATTERY SETUP", "ALL SETTINGS", "BACK"};
 static const char *const display_menu[] = {
     "UNIT", "BACKLIGHT", "BATTERY VIEW", "LOWER FIELDS", "TEMP VIEW", "POWER GRAPH",
     "THEMES", "SERVICE TIPS", "AUTO OFF", "BACK"
 };
 static const char *const bike_menu[] = {
     "ASSIST LEVELS", "ACCELERATION", "ASSIST PROFILE", "WHEEL", "RIDE MODE", "QUICK WALK",
-    "ASSIST MODES", "BACK"
+    "BOOST", "ASSIST MODES", "BACK"
 };
 static const char *const info_menu[] = {
     "HMI", "BATTERY", "CONTROLLER", "SENSOR", "ERRORS", "DIAGNOSTICS", "TRIP RESET", "BACK"
@@ -66,6 +69,20 @@ static void open_advanced(dpc245_app_t *c, evist_adv_screen_t page) {
     enter(c, DPC245_APP_SCREEN_ADVANCED);
 }
 
+static void boost_menu_sync(dpc245_app_t *c) {
+    bool available=boost_available();
+    if (available==c->boost_menu_available) return;
+    if (c->screen==DPC245_APP_SCREEN_BIKE_MENU && c->selection>=6u) {
+        if (available) c->selection++;
+        else if(c->selection>6u) c->selection--;
+    }
+    if (c->advanced_parent==DPC245_APP_SCREEN_BIKE_MENU && c->advanced_parent_selection>=6u) {
+        if (available) c->advanced_parent_selection++;
+        else if(c->advanced_parent_selection>6u) c->advanced_parent_selection--;
+    }
+    c->boost_menu_available=available;
+}
+
 static void return_from_advanced(dpc245_app_t *c) {
     c->screen = c->advanced_parent;
     c->selection = c->advanced_parent_selection;
@@ -117,6 +134,7 @@ static void reconcile_selected_assist(dpc245_app_t *c){
 
 static bool value_edit_active(const dpc245_app_t *c) {
     if (c->screen == DPC245_APP_SCREEN_ADVANCED) return c->advanced.edit;
+    if (c->screen == DPC245_APP_SCREEN_SETUP) return c->setup.edit;
     return c->screen == DPC245_APP_SCREEN_EDIT_UNIT ||
         c->screen == DPC245_APP_SCREEN_EDIT_SERVICE_TIPS ||
         c->screen == DPC245_APP_SCREEN_EDIT_AUTO_OFF ||
@@ -125,6 +143,7 @@ static bool value_edit_active(const dpc245_app_t *c) {
 }
 
 static bool value_edit_repeatable(const dpc245_app_t *c) {
+    if (c->screen == DPC245_APP_SCREEN_SETUP) return c->setup.step == BIKE_BATTERY_TYPE;
     if (c->screen != DPC245_APP_SCREEN_ADVANCED) {
         return c->screen == DPC245_APP_SCREEN_EDIT_AUTO_OFF ||
             c->screen == DPC245_APP_SCREEN_EDIT_BRIGHTNESS ||
@@ -159,6 +178,12 @@ void dpc245_app_init(dpc245_app_t *c,
     if (!c) return;
     dpc245_runtime_init(&c->runtime, settings);
     c->screen = DPC245_APP_SCREEN_DASHBOARD;
+    c->boost_menu_available=boost_available();
+    bike_setup_init(&c->setup);
+    c->setup_profile=EVIST_PROFILE_BAFANG;
+    c->setup_txn_active=c->setup_boot_checked=c->setup_boot_active=false;
+    c->setup_notice_pending=c->setup_notice_halls=c->setup_cancel_tx=c->motor_link=false;
+    c->setup_raw_keys=0u;c->setup_boot_due_ms=0u;
     evist_preferences_defaults(&c->preferences);
     c->dashboard_field = DPC245_DASH_FIELD_TRIP;
     c->selection = 0u;
@@ -176,6 +201,7 @@ void dpc245_app_init(dpc245_app_t *c,
     c->walk_quick = false;
     c->walk_hold_latched = false;
     c->suppress_down_short_once = false;
+    c->keys_wait_release = c->keys_stale = false;
     c->walk_deadline_ms = 0u;
     c->light_toggle_requested = false;
     c->settings_dirty = false;
@@ -233,9 +259,11 @@ void dpc245_app_apply_preferences(dpc245_app_t *c,const evist_preferences_t *pre
 
 size_t dpc245_app_menu_count(dpc245_app_screen_t screen) {
     switch (screen) {
+    case DPC245_APP_SCREEN_CAL_MENU: return 3u;
+    case DPC245_APP_SCREEN_SETUP_MENU: return sizeof(setup_menu)/sizeof(setup_menu[0]);
     case DPC245_APP_SCREEN_ROOT_MENU: return sizeof(root_menu)/sizeof(root_menu[0]);
     case DPC245_APP_SCREEN_DISPLAY_MENU: return sizeof(display_menu)/sizeof(display_menu[0]);
-    case DPC245_APP_SCREEN_BIKE_MENU: return sizeof(bike_menu)/sizeof(bike_menu[0]);
+    case DPC245_APP_SCREEN_BIKE_MENU: return sizeof(bike_menu)/sizeof(bike_menu[0])-(boost_available()?0u:1u);
     case DPC245_APP_SCREEN_INFO_MENU: return sizeof(info_menu)/sizeof(info_menu[0]);
     case DPC245_APP_SCREEN_THEMES_MENU: return sizeof(theme_menu)/sizeof(theme_menu[0]);
     default: return 0u;
@@ -260,11 +288,14 @@ static bool is_paged_info(dpc245_app_screen_t screen) {
 
 const char *dpc245_app_menu_label(dpc245_app_screen_t screen, size_t index) {
     switch (screen) {
+    case DPC245_APP_SCREEN_CAL_MENU: return index==0u?"POSITION SENSOR":index==1u?"TORQUE SENSOR":index==2u?"BACK":"";
+    case DPC245_APP_SCREEN_SETUP_MENU: return index < 5u ? setup_menu[index] : "";
     case DPC245_APP_SCREEN_ROOT_MENU:
         return index < sizeof(root_menu)/sizeof(root_menu[0]) ? root_menu[index] : "";
     case DPC245_APP_SCREEN_DISPLAY_MENU:
         return index < sizeof(display_menu)/sizeof(display_menu[0]) ? display_menu[index] : "";
     case DPC245_APP_SCREEN_BIKE_MENU:
+        if (!boost_available() && index>=6u) index++;
         return index < sizeof(bike_menu)/sizeof(bike_menu[0]) ? bike_menu[index] : "";
     case DPC245_APP_SCREEN_INFO_MENU:
         return index < sizeof(info_menu)/sizeof(info_menu[0]) ? info_menu[index] : "";
@@ -280,10 +311,86 @@ static void edit_u8_wrap(uint8_t *v, uint8_t minv, uint8_t maxv, dpc245_app_key_
     if (key == DPC245_APP_KEY_DOWN) { if (*v > minv) --*v; else if (!repeat) *v = maxv; }
 }
 
+/* Context-aware SETUP entries share the existing menu order. */
+size_t dpc245_app_menu_count_for(const dpc245_app_t *c) {
+    if(c->screen==DPC245_APP_SCREEN_SETUP_MENU && c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE) return 3u;
+    if(c->screen==DPC245_APP_SCREEN_CAL_MENU && c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE)return 2u;
+    return dpc245_app_menu_count(c->screen);
+}
+const char *dpc245_app_menu_label_for(const dpc245_app_t *c,size_t index) {
+    if(c->screen==DPC245_APP_SCREEN_SETUP_MENU && c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE) {
+        static const uint8_t rows[]={1u,3u,4u};
+        return index<3u?setup_menu[rows[index]]:"";
+    }
+    if(c->screen==DPC245_APP_SCREEN_CAL_MENU && c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE)
+        return index==0u?"POSITION SENSOR":index==1u?"BACK":"";
+    return dpc245_app_menu_label(c->screen,index);
+}
+static void setup_profile_sync(dpc245_app_t *c) {
+    if(c->setup_profile==c->preferences.firmware_profile)return;
+    bool wizard=c->setup.step!=BIKE_IDLE;
+    if(c->advanced_parent==DPC245_APP_SCREEN_SETUP_MENU &&
+       c->advanced_parent_selection==(c->setup_profile==EVIST_PROFILE_EVISTDRIVE?3u:1u))
+        c->advanced_parent_selection=c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE?3u:1u;
+    c->setup_profile=c->preferences.firmware_profile;
+    c->setup_boot_checked=false;c->setup_boot_due_ms=0u;c->setup_notice_pending=false;
+    if(bike_setup_cal_live(&c->setup) || c->setup.step==BIKE_CAL_COUNTDOWN)
+        bike_setup_key(&c->setup,BIKE_KEY_BACK,c->last_key_event_ms);
+    else { c->setup.step=BIKE_IDLE;c->setup.request=BIKE_REQ_NONE; }
+    if(c->screen==DPC245_APP_SCREEN_SETUP || c->screen==DPC245_APP_SCREEN_SETUP_NEEDED ||
+       (c->screen==DPC245_APP_SCREEN_ADVANCED && wizard)) {
+        evist_advanced_abandon(&c->advanced);c->screen=c->setup.cancel_pending?DPC245_APP_SCREEN_SETUP:DPC245_APP_SCREEN_SETUP_MENU;
+    }
+    if(c->screen==DPC245_APP_SCREEN_SETUP_MENU || c->screen==DPC245_APP_SCREEN_CAL_MENU)c->selection=0u;
+}
+
+static void open_setup(dpc245_app_t *c, bool battery, bool cal) {
+    if(c->setup.cancel_pending || c->setup_txn_active)return;
+    if(!cal && c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE)return;
+    bike_setup_open(&c->setup,battery,cal);
+    c->setup.basic_calibration=c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE;
+    if (!battery && !cal) open_advanced(c,EVIST_ADV_WHEEL);
+    else c->screen=DPC245_APP_SCREEN_SETUP;
+}
+static void setup_exit(dpc245_app_t *c) {
+    if(c->setup.step==BIKE_IDLE) { c->screen=DPC245_APP_SCREEN_SETUP_MENU;c->selection=0u; }
+}
+
 void dpc245_app_key(dpc245_app_t *c, dpc245_app_key_t key) {
     if (!c || key == DPC245_APP_KEY_NONE) return;
+    setup_profile_sync(c);
+    boost_menu_sync(c);
+    if (c->screen==DPC245_APP_SCREEN_BIKE_MENU && c->selection>=dpc245_app_menu_count_for(c)) c->selection=(uint8_t)(dpc245_app_menu_count_for(c)-1u);
     c->key_events++;
     c->trip_reset_done = false;
+    if(c->screen==DPC245_APP_SCREEN_SETUP_NEEDED){
+        c->setup_notice_pending=false;
+        if(key==DPC245_APP_KEY_POWER)open_setup(c,false,c->setup_notice_halls);
+        else c->screen=DPC245_APP_SCREEN_DASHBOARD;
+        return;
+    }
+    if(c->screen==DPC245_APP_SCREEN_SETUP){
+        bool result=c->setup.step==BIKE_CAL_RESULT && !c->setup.basic_calibration;
+        bike_setup_key(&c->setup,key==DPC245_APP_KEY_POWER?BIKE_KEY_NEXT:
+            key==DPC245_APP_KEY_UP?BIKE_KEY_UP:BIKE_KEY_DOWN,c->last_key_event_ms);
+        if(c->setup.step==BIKE_WHEEL && !c->setup.battery_only && !c->setup.calibration_only){
+            c->advanced.screen=EVIST_ADV_WHEEL;c->advanced.edit=false;
+            c->screen=DPC245_APP_SCREEN_ADVANCED;
+        } else if(result && c->setup.step==BIKE_IDLE)c->screen=DPC245_APP_SCREEN_DASHBOARD;
+        else setup_exit(c);
+        return;
+    }
+    if(c->screen==DPC245_APP_SCREEN_ADVANCED && c->setup.step==BIKE_WHEEL &&
+       key==DPC245_APP_KEY_POWER && !c->advanced.edit && !c->advanced.busy &&
+       c->advanced.cursor>=EVIST_WHEEL_ROW_SAVE){
+        if(c->setup_txn_active)return;
+        if(c->advanced.cursor==EVIST_WHEEL_ROW_BACK){
+            c->setup.step=BIKE_IDLE;evist_advanced_abandon(&c->advanced);setup_exit(c);return;
+        }
+        if(!evist_advanced_wheel_stage(&c->advanced))return;
+        bike_setup_key(&c->setup,BIKE_KEY_NEXT,c->last_key_event_ms);
+        c->screen=DPC245_APP_SCREEN_SETUP;return;
+    }
 
     if (c->screen == DPC245_APP_SCREEN_ADVANCED) {
         evist_adv_key_t ak = key == DPC245_APP_KEY_UP ? EVIST_ADV_KEY_UP :
@@ -315,13 +422,15 @@ void dpc245_app_key(dpc245_app_t *c, dpc245_app_key_t key) {
         evist_preferences_t p;
         if (evist_advanced_take_preferences(&c->advanced,&p)) {
             c->preferences=p;
+            setup_profile_sync(c);
             reconcile_selected_assist(c);
             if((c->preferences.panel_mask&(uint16_t)(1u<<c->preferences.lower_panel))==0u)
                 c->preferences.lower_panel=next_enabled_panel(c,c->preferences.lower_panel);
             c->preferences_dirty=true;
         }
-        if (evist_advanced_take_exit(&c->advanced) || c->advanced.screen == EVIST_ADV_MENU)
-            return_from_advanced(c);
+        bool advanced_exit=evist_advanced_take_exit(&c->advanced);
+        bool all_settings=c->advanced_parent==DPC245_APP_SCREEN_SETUP_MENU && c->advanced_parent_selection==(c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE?3u:1u);
+        if(advanced_exit || (!all_settings && c->advanced.screen==EVIST_ADV_MENU))return_from_advanced(c);
         return;
     }
 
@@ -344,7 +453,7 @@ void dpc245_app_key(dpc245_app_t *c, dpc245_app_key_t key) {
         return;
     }
 
-    size_t count = dpc245_app_menu_count(c->screen);
+    size_t count = dpc245_app_menu_count_for(c);
     if (count != 0u) {
         if (key == DPC245_APP_KEY_UP) { c->selection = wrap_up(c->selection, count); return; }
         if (key == DPC245_APP_KEY_DOWN) { c->selection = wrap_down(c->selection, count); return; }
@@ -356,7 +465,28 @@ void dpc245_app_key(dpc245_app_t *c, dpc245_app_key_t key) {
             case 0: enter(c, DPC245_APP_SCREEN_DISPLAY_MENU); return;
             case 1: enter(c, DPC245_APP_SCREEN_BIKE_MENU); return;
             case 2: enter(c, DPC245_APP_SCREEN_INFO_MENU); return;
+            case 3: enter(c, DPC245_APP_SCREEN_SETUP_MENU); return;
             default: enter(c, DPC245_APP_SCREEN_DASHBOARD); return;
+            }
+        }
+        if(c->screen==DPC245_APP_SCREEN_CAL_MENU){
+            if(c->selection==0u)open_setup(c,false,true);
+            else if(c->selection==1u && (c->preferences.firmware_profile==EVIST_PROFILE_BAFANG ||
+                    c->preferences.firmware_profile==EVIST_PROFILE_FAKE_TAXI)){
+                if(c->setup.cancel_pending || c->setup_txn_active)return;
+                open_setup(c,false,true);c->setup.step=BIKE_TORQUE_CONFIRM;
+            } else {c->screen=DPC245_APP_SCREEN_SETUP_MENU;c->selection=c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE?1u:0u;}
+            return;
+        }
+        if(c->screen==DPC245_APP_SCREEN_SETUP_MENU){
+            uint8_t row=c->selection;
+            if(c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE)row=row==0u?1u:row==1u?3u:4u;
+            switch(row){
+            case 0: open_setup(c,false,false);return;
+            case 1: enter(c,DPC245_APP_SCREEN_CAL_MENU);return;
+            case 2: open_setup(c,true,false);return;
+            case 3: open_advanced(c,EVIST_ADV_MENU);return;
+            default:c->screen=DPC245_APP_SCREEN_ROOT_MENU;c->selection=3u;return;
             }
         }
         if (c->screen == DPC245_APP_SCREEN_DISPLAY_MENU) {
@@ -379,14 +509,15 @@ void dpc245_app_key(dpc245_app_t *c, dpc245_app_key_t key) {
             }
         }
         if (c->screen == DPC245_APP_SCREEN_BIKE_MENU) {
-            switch (c->selection) {
+            switch (c->selection+(!boost_available() && c->selection>=6u?1u:0u)) {
             case 0: open_advanced(c, EVIST_ADV_ASSIST); return;
             case 1: open_advanced(c, EVIST_ADV_ACCEL); return;
             case 2: open_advanced(c, EVIST_ADV_FIRMWARE); return;
             case 3: open_advanced(c, EVIST_ADV_WHEEL); return;
             case 4: open_advanced(c, EVIST_ADV_MODE); return;
             case 5: open_advanced(c, EVIST_ADV_QUICK_WALK); return;
-            case 6: open_advanced(c, EVIST_ADV_MODES); return;
+            case 6: open_advanced(c, EVIST_ADV_BOOST); return;
+            case 7: open_advanced(c, EVIST_ADV_MODES); return;
             default: c->screen=DPC245_APP_SCREEN_ROOT_MENU; c->selection=1u; return;
             }
         }
@@ -581,8 +712,47 @@ static bool ride_short(dpc245_app_t *c,dpc245_key_event_t event,uint32_t now_ms)
 void dpc245_app_event(dpc245_app_t *c,
                               dpc245_key_event_t event,
                               uint32_t now_ms) {
-    if (!c || event == DPC245_KEY_EVENT_NONE) return;
+    if (!c || event == DPC245_KEY_EVENT_NONE || c->keys_wait_release) return;
+    if (c->keys_stale) { /* sampled before the keys were released, read later from the queue */
+        if ((int32_t)(now_ms-c->keys_open_ms)<0) return;
+        c->keys_stale=false;
+    }
+    boost_decision_t decision = boost_decide(event,c->assist_level,
+        c->screen==DPC245_APP_SCREEN_DASHBOARD,ride_walk_busy(c),
+        /* An expired combo step is cleared only by the next short press; it must not block a 2 s hold. */
+        (c->ride_combo_step!=0u && (int32_t)(now_ms-c->ride_combo_started_ms)<=1500) || c->ride_confirm_pending,
+        /* Level 5 is mode B only in the five-level layout. */
+        boost_available() && c->assist_level_count==5u,boost_settings());
+    if (event==DPC245_KEY_EVENT_UP_MID_REACHED) { boost_set_cue(decision==BOOST_CUE); return; }
+    if (event!=DPC245_KEY_EVENT_UP_REPEAT && event!=DPC245_KEY_EVENT_UP_REPEAT_FAST) boost_set_cue(false);
+    if (decision==BOOST_REQUEST) {
+        c->last_key_event_ms=now_ms;c->ride_combo_step=0u;boost_request(c->assist_level,now_ms);return;
+    }
+    if (decision==BOOST_AS_UP_SHORT) event=DPC245_KEY_EVENT_UP_SHORT;
     c->last_key_event_ms = now_ms;
+    if(c->screen==DPC245_APP_SCREEN_SETUP){
+        if((bike_setup_cal_live(&c->setup) || c->setup.step==BIKE_CAL_COUNTDOWN) &&
+           (event==DPC245_KEY_EVENT_UP_PRESS || event==DPC245_KEY_EVENT_DOWN_PRESS)){
+            bike_setup_key(&c->setup,BIKE_KEY_BACK,now_ms);return;
+        }
+        if(event==DPC245_KEY_EVENT_SETTINGS_CHORD || event==DPC245_KEY_EVENT_POWER_DOWN_HOLD){
+            bike_setup_key(&c->setup,BIKE_KEY_BACK,now_ms);setup_exit(c);return;
+        }
+        if(event==DPC245_KEY_EVENT_UP_REPEAT || event==DPC245_KEY_EVENT_DOWN_REPEAT ||
+           event==DPC245_KEY_EVENT_UP_REPEAT_FAST || event==DPC245_KEY_EVENT_DOWN_REPEAT_FAST){
+            if(c->setup.edit && c->setup.step==BIKE_BATTERY_TYPE){
+                bool up=event==DPC245_KEY_EVENT_UP_REPEAT || event==DPC245_KEY_EVENT_UP_REPEAT_FAST;
+                c->setup.repeat_active=true;
+                dpc245_app_key(c,up?DPC245_APP_KEY_UP:DPC245_APP_KEY_DOWN);
+                c->setup.repeat_active=false;
+            }
+            return;
+        }
+        if(event==DPC245_KEY_EVENT_POWER_SHORT)dpc245_app_key(c,DPC245_APP_KEY_POWER);
+        else if(event==DPC245_KEY_EVENT_UP_SHORT && c->setup.step<BIKE_CAL_WARNING)dpc245_app_key(c,DPC245_APP_KEY_UP);
+        else if(event==DPC245_KEY_EVENT_DOWN_SHORT)dpc245_app_key(c,DPC245_APP_KEY_DOWN);
+        return;
+    }
     if (event == DPC245_KEY_EVENT_DOWN_PRESS) {
         c->down_held = true;
         c->down_repeat_seen = false;
@@ -781,9 +951,17 @@ static void temperature_warning_tick(dpc245_app_t *c,uint32_t now_ms) {
 
 void dpc245_app_tick(dpc245_app_t *c, uint32_t now_ms) {
     if (!c) return;
+    boost_menu_sync(c);
+    if (c->screen==DPC245_APP_SCREEN_ADVANCED) {
+        bool boost_page=c->advanced.screen==EVIST_ADV_BOOST;
+        evist_advanced_boost_sync(&c->advanced);
+        if (boost_page && c->advanced.screen!=EVIST_ADV_BOOST &&
+            c->advanced_parent==DPC245_APP_SCREEN_BIKE_MENU) return_from_advanced(c);
+    }
+    if (c->screen==DPC245_APP_SCREEN_BIKE_MENU && c->selection>=dpc245_app_menu_count_for(c)) c->selection=(uint8_t)(dpc245_app_menu_count_for(c)-1u);
     temperature_warning_tick(c,now_ms);
     if (c->screen != DPC245_APP_SCREEN_DASHBOARD) {
-        bool controller_busy = c->advanced.busy || c->advanced.request != EVIST_ADV_REQ_NONE;
+        bool controller_busy = c->setup.step!=BIKE_IDLE || c->advanced.busy || c->advanced.request != EVIST_ADV_REQ_NONE;
         if (controller_busy) {
             c->idle_controller_busy = true;
             c->last_key_event_ms = now_ms;
@@ -936,4 +1114,179 @@ const char *dpc245_app_theme_row_value(const dpc245_app_t *c, uint8_t theme) {
     if(!c || theme>=4u)return 0;
     if(theme==c->pending_theme && theme!=c->stored_theme)return "SELECTED";
     return theme==c->stored_theme?"ACTIVE":0;
+}
+
+/* The controller repeats speed (0x3201) every 0.25 s but cadence (0x3200) only
+ * every 2 s, so one common 1 s limit made still, healthy data look lost. */
+#define SETUP_SPEED_MAX_AGE_MS   1000u
+#define SETUP_CADENCE_MAX_AGE_MS 3000u
+static bool setup_motor_data_fresh(uint32_t cadence_rx_ms,uint32_t speed_rx_ms,uint32_t now) {
+    return (uint32_t)(now-cadence_rx_ms)<=SETUP_CADENCE_MAX_AGE_MS &&
+        (uint32_t)(now-speed_rx_ms)<=SETUP_SPEED_MAX_AGE_MS;
+}
+
+void dpc245_app_setup_inputs(dpc245_app_t *c,const bafang_telemetry_t *t,uint8_t raw,uint32_t now) {
+    setup_profile_sync(c);
+    uint8_t pressed=(uint8_t)(raw & (uint8_t)~c->setup_raw_keys);
+    c->setup_raw_keys=raw;
+    c->setup_cadence_rx_ms=t->controller_fast0_rx_ms;
+    c->setup_speed_rx_ms=t->controller_fast1_rx_ms;
+    bool data_fresh=t->have_speed && t->have_cadence &&
+        setup_motor_data_fresh(c->setup_cadence_rx_ms,c->setup_speed_rx_ms,now);
+    bool safe=data_fresh && t->speed_centi_kph==0u && t->cadence_rpm==0u &&
+        !c->walk && !c->walk_active && !c->walk_armed;
+    if(bike_setup_cal_live(&c->setup) && pressed)bike_setup_key(&c->setup,BIKE_KEY_BACK,now);
+    else if(c->setup.step==BIKE_CAL_COUNTDOWN && pressed)bike_setup_key(&c->setup,BIKE_KEY_BACK,now);
+    bool stop_fresh=!c->setup.cancel_pending ||
+        ((int32_t)(t->controller_fast0_rx_ms-c->setup.stop_ms)>=0 &&
+         (int32_t)(t->controller_fast1_rx_ms-c->setup.stop_ms)>=0);
+    bool result=c->setup.step==BIKE_CAL_RESULT;
+    bike_setup_tick(&c->setup,now,t->speed_centi_kph==0u,t->cadence_rpm==0u,
+        !c->walk && !c->walk_active && !c->walk_armed,
+        data_fresh && stop_fresh,
+        raw==DPC245_KEYS_RAW_UP);
+    if(result && c->setup.step==BIKE_IDLE && c->screen==DPC245_APP_SCREEN_SETUP){
+        /* A key meant for the closed screen must not start Walk or change the level. */
+        c->screen=DPC245_APP_SCREEN_DASHBOARD;c->keys_wait_release=true;c->keys_down_ms=now;
+    }
+    if(raw)c->keys_down_ms=now;
+    else if(c->keys_wait_release && (uint32_t)(now-c->keys_down_ms)>=300u){
+        c->keys_wait_release=false;c->keys_stale=true;c->keys_open_ms=now;
+    }
+    if(!c->setup.cancel_pending)c->setup_cancel_tx=false;
+    if(c->setup.cancel_pending && !c->setup_cancel_tx){
+        c->assist_level=c->assist_level==0u?1u:0u;
+        c->preferences.assist_level=c->assist_level;c->preferences_dirty=true;
+        c->setup_cancel_tx=true;
+    }
+    if(c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE && c->setup_notice_pending && c->screen==DPC245_APP_SCREEN_DASHBOARD && safe)
+        c->screen=DPC245_APP_SCREEN_SETUP_NEEDED;
+}
+
+/* Between the operations of the wizard too: a motor that came back may be calibrating. */
+static bool setup_check_allowed(const bike_setup_t *s) {
+    if(s->step==BIKE_IDLE)return true;
+    return s->active==BIKE_REQ_NONE && s->request==BIKE_REQ_NONE && !s->cancel_pending &&
+        (s->step==BIKE_WHEEL || s->step==BIKE_BATTERY_TYPE || s->step==BIKE_SUMMARY ||
+         s->step==BIKE_CAL_INFO || s->step==BIKE_CAL_RESULT || s->step==BIKE_DONE);
+}
+
+bool dpc245_app_setup_start_txn(dpc245_app_t *c,evist_ctrl_txn_t *txn,bool seen,uint32_t now) {
+    setup_profile_sync(c);
+    if(txn->step!=EVIST_TXN_STEP_IDLE || c->setup_txn_active)return false;
+    if(c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE && !c->setup_boot_checked && seen &&
+       setup_check_allowed(&c->setup) &&
+       (int32_t)(now-c->setup_boot_due_ms)>=0){
+        c->setup_boot_active=c->setup_txn_active=evist_ctrl_txn_cal_report(txn,now);
+        return c->setup_txn_active;
+    }
+    /* Cancellation itself is sent by the main loop, ahead of any transaction. */
+    if(c->setup.request==BIKE_REQ_CANCEL_LEVEL)return false;
+    if(c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE &&
+       !(c->setup.cancel_pending && !c->setup.basic_calibration && c->setup.request==BIKE_REQ_CAL_REPORT) &&
+       c->setup.request!=BIKE_REQ_CAL_START && c->setup.request!=BIKE_REQ_TORQUE_ZERO)return false;
+    bike_setup_request_t req;
+    if(!bike_setup_take_request(&c->setup,&req))return false;
+    bool ok=false;
+    switch(req){
+    case BIKE_REQ_REFRESH_P1:
+    case BIKE_REQ_READ_P1:ok=evist_ctrl_txn_read_assist(txn,now);break;
+    case BIKE_REQ_WRITE_P1:ok=evist_ctrl_txn_write_app_p1(txn,c->setup.p1,c->preferences.firmware_profile,now);break;
+    case BIKE_REQ_WRITE_WHEEL:{
+#if EVIST_ENABLE_CONFIG_WRITES && EVIST_ENABLE_RIDE_SPEED_WRITE
+        evist_wheel_config_t target;evist_advanced_wheel_target(&c->advanced,&target);
+        ok=evist_ctrl_txn_write_wheel(txn,&target,now);
+#endif
+        break;
+    }
+    case BIKE_REQ_TORQUE_ZERO:
+        if(c->setup.safe && !c->walk && !c->walk_active && !c->walk_armed)
+            ok=evist_ctrl_txn_torque_zero(txn,c->preferences.firmware_profile,now);
+        break;
+    case BIKE_REQ_CAL_START:
+        if(c->setup.safe)ok=evist_ctrl_txn_cal_start_profile(txn,c->preferences.firmware_profile,now);
+        break;
+    case BIKE_REQ_CAL_REPORT:ok=evist_ctrl_txn_cal_report(txn,now);break;
+    default:break;
+    }
+    c->setup_txn_active=ok;
+    if(!ok) {
+        if(req==BIKE_REQ_CAL_START)dpc245_app_setup_result(c,EVIST_TXN_NOT_SENT,0,now);
+        else bike_setup_result(&c->setup,false,0,now);
+    }
+    return ok;
+}
+bool dpc245_app_boost_start_txn(dpc245_app_t *c,evist_ctrl_txn_t *txn,uint32_t now) {
+    if (!c || !boost_available() || c->walk || c->walk_active || c->walk_armed ||
+        dpc245_app_motor_write_locked(c)) return false;
+    return evist_ctrl_txn_write_boost(txn,c->preferences.firmware_profile,
+                                    c->advanced.boost_flags,c->advanced.boost_seconds,now);
+}
+
+bool dpc245_app_torque_safe(const dpc245_app_t *c,uint32_t now) {
+    return c->setup.safe && c->setup.step==BIKE_TORQUE_WAIT &&
+        setup_motor_data_fresh(c->setup_cadence_rx_ms,c->setup_speed_rx_ms,now) &&
+        !c->walk && !c->walk_active && !c->walk_armed;
+}
+
+void dpc245_app_motor_link(dpc245_app_t *c,bool seen,uint32_t now) {
+    if(!c)return;
+    /* The motor went silent and came back: it may have restarted with other stored data. */
+    if(seen && !c->motor_link){c->setup_boot_checked=false;c->setup_boot_due_ms=now;}
+    c->motor_link=seen;
+}
+
+bool dpc245_app_setup_next_tx(dpc245_app_t *c,evist_ctrl_txn_t *txn,uint32_t now,bafang_can_frame_t *out) {
+    if(txn->kind==EVIST_TXN_WRITE_BOOST && evist_ctrl_txn_busy(txn) &&
+        (dpc245_app_motor_write_locked(c) || c->walk || c->walk_active || c->walk_armed ||
+         !boost_available() || c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE)) {
+        txn->result=EVIST_TXN_REJECTED; txn->step=EVIST_TXN_STEP_DONE; return false;
+    }
+    if(txn->kind==EVIST_TXN_TORQUE_ZERO)
+        return evist_ctrl_txn_torque_next_tx(txn,c->preferences.firmware_profile,
+            dpc245_app_torque_safe(c,now),now,out);
+    return evist_ctrl_txn_next_tx(txn,now,out);
+}
+void dpc245_app_setup_result(dpc245_app_t *c,evist_txn_result_t result,const uint8_t data[64],uint32_t now) {
+    c->setup_txn_active=false;
+    if(c->setup_boot_active){
+        c->setup_boot_active=false;
+        if(c->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE)return;
+        if(result!=EVIST_TXN_OK){c->setup_boot_due_ms=now+5000u;return;}
+        bool calibrating=data[39]!=0u && !bike_setup_cal_live(&c->setup) && !c->setup.cancel_pending;
+        /* In the wizard only a running calibration matters; the notice is decided after it. */
+        if(!calibrating && c->setup.step!=BIKE_IDLE){c->setup_boot_due_ms=now+5000u;return;}
+        c->setup_boot_checked=true;
+        /* Record state: 1 = nothing stored, 2 = stored Hall angles rejected. */
+        c->setup_notice_pending=data[36]==1u || data[36]==2u;
+        c->setup_notice_halls=data[36]==2u;
+        if(calibrating){
+            /* This display restarted while the motor calibrates: take the supervision over. */
+            if(c->screen==DPC245_APP_SCREEN_ADVANCED)evist_advanced_abandon(&c->advanced);
+            if(c->screen==DPC245_APP_SCREEN_THEMES_MENU)leave_themes(c);
+            open_setup(c,false,true);
+            bike_setup_adopt_calibration(&c->setup,data[39],now);
+        }
+        return;
+    }
+    if(c->setup_profile!=c->preferences.firmware_profile)setup_profile_sync(c);
+    if(c->setup.step==BIKE_IDLE){c->setup.active=BIKE_REQ_NONE;return;}
+    bool torque=c->setup.active==BIKE_REQ_TORQUE_ZERO;
+    bool start=c->setup.active==BIKE_REQ_CAL_START;
+    if(start && (result==EVIST_TXN_NOT_SENT || result==EVIST_TXN_REJECTED)) {
+        c->setup.active=BIKE_REQ_NONE;
+        if(!c->setup.cancel_pending) {
+            c->setup.step=BIKE_CAL_RESULT;
+            c->setup.status=result==EVIST_TXN_NOT_SENT?"START NOT SENT":"START REJECTED";
+        }
+        return;
+    }
+    bike_setup_result(&c->setup,result==EVIST_TXN_OK,data,now);
+    if(torque && result==EVIST_TXN_REJECTED)c->setup.status="REJECTED";
+    if(torque && result==EVIST_TXN_NOT_SENT)c->setup.status="NOT SENT";
+    if(torque && result==EVIST_TXN_MISMATCH)c->setup.status="NOT FOR THIS MOTOR";
+}
+
+bool dpc245_app_motor_write_locked(const dpc245_app_t *c) {
+    return c->setup.step == BIKE_SAVING || bike_setup_cal_live(&c->setup) || c->setup.cancel_pending;
 }

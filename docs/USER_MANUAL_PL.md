@@ -1,25 +1,40 @@
-# EVistDrive HMI – Bafang DPC245 V3
+# EVistDrive HMI – Bafang DPC245 V3 i V2
 
 ## Instrukcja użytkownika i opis całego menu
 
-**Wersja dokumentacji:** robocza 1.0, 15.10.2026
-
-**Oprogramowanie odniesienia:** EVistDrive HMI **10.31**, wersja robocza do testu na urządzeniu.
+**Oprogramowanie odniesienia:** EVistDrive HMI **10.39**.
 
 **Język interfejsu:** angielski; w tej instrukcji zachowano dokładne nazwy opcji widoczne na ekranie.
 
-**Przeznaczenie:** użytkownik roweru z wyświetlaczem Bafang DPC245 V3 i własnym firmware EVistDrive HMI.
+**Przeznaczenie:** użytkownik roweru z wyświetlaczem Bafang DPC245 V3 lub V2 i firmware EVistDrive HMI. Obsługa jest taka sama; na V2 połączenie z telefonem przez Bluetooth nie jest jeszcze obsługiwane.
 
-> **Ważne:** Jest to instrukcja oparta na implementacji firmware i dokumentach projektu, wymagająca jeszcze końcowej weryfikacji przez opiekuna projektu. Nie zastępuje testu na fizycznym wyświetlaczu i zgodnym kontrolerze. Różne wersje kontrolera mogą inaczej obsługiwać część ustawień. Ustawienia `OFFROAD` wolno stosować wyłącznie w miejscu i w sposób dopuszczony przez obowiązujące przepisy.
+> **Ważne:** Funkcje 10.32–10.39 sprawdzono w testach na komputerze i symulatorze. Wersji 10.39 nie potwierdzono jeszcze na wyświetlaczu. Różne sterowniki mogą działać inaczej. Używaj `OFFROAD` zgodnie z prawem.
+
+## Co nowego od 10.31
+
+- `SETUP` łączy konfigurację roweru i kalibrację silnika.
+- `BIKE SETUP` prowadzi przez ustawienia koła i baterii zgodnego silnika.
+- `BATTERY SETUP` oferuje cztery ustawienia baterii i wybór własny.
+- `SETUP NEEDED` może zaproponować konfigurację lub kalibrację czujnika położenia po uruchomieniu.
+- Kalibracja położenia ostrzega przed ruchem silnika i pokazuje postęp.
+- W `EVISTDRIVE` kalibracja pokazuje czytelny wynik i powód błędu.
+- Zerowanie czujnika nacisku jest dostępne dla `BAFANG` i `FAKE TAXI`.
+- Czasowy `BOOST` zwiększa moc ze zgodnym sterownikiem.
+- `BOOST` można ograniczyć do trybu `B` lub włączyć we wszystkich trybach.
+- Boost włącza i kończy tylko przytrzymanie `UP` przez 2 sekundy, w każdym trybie tak samo. Krótkie `UP` w `B` nic nie robi.
+- Historia błędów i bieżący stan pokazują obie cyfry każdego kodu.
+- Wybrany `PROFILE` silnika pozostaje po aktualizacji wyświetlacza.
 
 ## Spis treści
 
+- [Co nowego od 10.31](#co-nowego-od-1031)
 1. [Pierwsze kroki](#1-pierwsze-kroki)
 2. [Przyciski i nawigacja](#2-przyciski-i-nawigacja)
 3. [Ekran główny](#3-ekran-główny)
 4. [Struktura całego menu](#4-struktura-całego-menu)
 5. [DISPLAY – ustawienia wyświetlacza](#5-display--ustawienia-wyświetlacza)
 6. [BIKE – ustawienia roweru i wspomagania](#6-bike--ustawienia-roweru-i-wspomagania)
+- [SETUP – konfiguracja i kalibracja](#setup--konfiguracja-roweru-i-kalibracja)
 7. [INFORMATION – dane i diagnostyka](#7-information--dane-i-diagnostyka)
 8. [Zapisywanie ustawień](#8-zapisywanie-ustawień)
 9. [Komunikaty i ostrzeżenia](#9-komunikaty-i-ostrzeżenia)
@@ -52,11 +67,13 @@ Wyświetlacz ma trzy przyciski: `POWER`, `UP (+)` oraz `DOWN (-)`.
 
 | Działanie | Na ekranie jazdy | W menu / podczas edycji |
 |---|---|---|
-| `UP` – krótko | Wyższy poziom wspomagania | Poprzedni wiersz albo zwiększenie wartości |
+| `UP` – krótko | Wyższy poziom wspomagania; w `B` bez działania | Poprzedni wiersz albo zwiększenie wartości |
 | `DOWN` – krótko | Niższy poziom wspomagania; na poziomie 0 obsługa standardowego Walk Assist | Następny wiersz albo zmniejszenie wartości |
 | `POWER` – krótko | Następny aktywny zestaw dolnych pól | Wejście, wybór, rozpoczęcie/zakończenie edycji, zatwierdzenie na określonych ekranach |
 | `UP + DOWN` razem przez ok. 0,5 s | Otwiera główne menu `SETTING` | Skrót przewidziano dla ekranu jazdy |
-| `UP` – przytrzymanie ok. 4 s | Przełącza oświetlenie roweru | Nie służy do zmiany jasności LCD |
+| `UP` – przytrzymanie ok. 4 s | Przełącza oświetlenie roweru (profile `BAFANG` i `FAKE TAXI`) | Nie służy do zmiany jasności LCD |
+| `UP` – przytrzymanie 2–5 s i puszczenie (profil `EVISTDRIVE`) | Włącza lub kończy czasowy BOOST, jeśli sterownik go obsługuje; litera trybu w żółtej ramce pokazuje, kiedy puścić | – |
+| `UP` – przytrzymanie ok. 5 s (profil `EVISTDRIVE`) | Przełącza oświetlenie roweru | Nie służy do zmiany jasności LCD |
 | `DOWN` – przytrzymanie | Walk Assist zgodnie z aktualnym poziomem i konfiguracją | W edytorach wartości ma zastosowanie powtarzanie zmian, nie Walk |
 
 **Nawigacja po typowej stronie ustawień:** `UP/DOWN` wybiera wiersz → `POWER` włącza edycję → `UP/DOWN` zmienia wartość → `POWER` kończy edycję → przejdź na `SAVE` i naciśnij `POWER`. Wybranie `BACK` bez `SAVE` zwykle odrzuca zmiany. Niektóre proste ekrany (np. `UNIT`) działają od razu i nie mają osobnego `SAVE`.
@@ -166,6 +183,7 @@ SETTING
 │   ├── WHEEL
 │   ├── RIDE MODE
 │   ├── QUICK WALK
+│   ├── BOOST                (profil EVISTDRIVE i zgodny sterownik)
 │   ├── ASSIST MODES
 │   └── BACK
 ├── INFORMATION
@@ -177,12 +195,21 @@ SETTING
 │   ├── DIAGNOSTICS
 │   ├── TRIP RESET
 │   └── BACK
+├── SETUP
+│   ├── BIKE SETUP             (EVISTDRIVE)
+│   ├── MOTOR CALIBRATION
+│   │   ├── POSITION SENSOR
+│   │   ├── TORQUE SENSOR      (BAFANG / FAKE TAXI)
+│   │   └── BACK
+│   ├── BATTERY SETUP          (EVISTDRIVE)
+│   ├── ALL SETTINGS
+│   └── BACK
 └── EXIT
 ```
 
 ![Główne menu](images/main_menu.png)
 
-*Zrzut menu z symulatora. Pozycje i kolejność należy w razie późniejszej zmiany firmware odświeżyć na podstawie kodu.*
+*Menu w symulatorze.*
 
 W większości podmenu stosuje się osobne pozycje `SAVE` i `BACK`. Na ekranie zawsze widoczna jest wskazówka dotycząca przycisków, np. `UP/DN POWER SELECT`, `UP/DN VALUE POWER DONE` lub `POWER BACK`.
 
@@ -316,10 +343,11 @@ Zakres edycji przyspieszenia to **1–8**. Wybierz pozycję, zmień wartość, w
 
 ### 6.3. `ASSIST PROFILE` – format tabeli wspomagania
 
-Ustawienie `PROFILE` przyjmuje `BAFANG` lub `FAKE TAXI` (domyślnie `BAFANG`). Jest to wybór **interpretacji oraz walidacji tabeli poziomów w HMI**. Nie wgrywa ani nie zamienia oprogramowania kontrolera.
+Ustawienie `PROFILE` przyjmuje `BAFANG`, `FAKE TAXI` lub `EVISTDRIVE` (domyślnie `BAFANG`). Od wersji 10.36 wybór zostaje po aktualizacji wyświetlacza. Jest to wybór **interpretacji oraz walidacji tabeli poziomów w HMI**. Nie wgrywa ani nie zamienia oprogramowania kontrolera.
 
 - `BAFANG`: druga kolumna tabeli ma nazwę `SPEED%` i jest ograniczona zasadą niemalejących poziomów.
 - `FAKE TAXI`: druga kolumna ma nazwę `ASSIST%`, a wartości mogą występować w dowolnej kolejności.
+- `EVISTDRIVE`: tabela jak w `BAFANG`, a dodatkowo `BIKE SETUP`, `BATTERY SETUP`, kontrola danych silnika po starcie i `BOOST`. Kalibracja czujnika położenia kończy się tu wyraźnym wynikiem: zielone `OK`, czerwone `FAULT` z powodem albo żółte `CANCELLED`. Ekran zamyka się sam (po 5 s, przy błędzie po 15 s), a `POWER` zamyka go od razu. Wybierz go tylko dla silnika z firmware eVistDrive.
 
 Wybierz profil zgodny z rzeczywistym firmware silnika, następnie `SAVE`. Ustawienie nie powinno być przełączane „na próbę” bez wiedzy o formacie danych kontrolera.
 
@@ -376,11 +404,45 @@ To przełączenie jest **sesyjne**: nie oznacza automatycznej zmiany ustawienia 
 
 Po uruchomieniu funkcji trzeba stale trzymać `DOWN` — puszczenie kończy żądanie Walk. Ostateczny ruch zależy od kontrolera i sprzętowego sygnału przycisku. Szczegóły w [sekcji 2.1](#21-walk-assist--prowadzenie-roweru).
 
+### `BOOST` – czasowa dodatkowa moc
+
+W profilu `EVISTDRIVE` ze zgodnym sterownikiem `ENABLE` włącza lub wyłącza czasowy Boost, `TIME` ustawia 10–60 sekund, a `MODES` wybiera `ALL MODES` lub `ONLY B`. Wybierz `SAVE`. `OK, STORED AT STOP` oznacza, że sterownik używa wartości i zapisze je po zatrzymaniu roweru. Do tego czasu nie wyłączaj zasilania.
+
+W każdym dozwolonym trybie, także `B`, przytrzymaj `UP` przez 2–5 sekund i puść, aby włączyć lub zakończyć Boost. Krótkie `UP` w `B` nic nie robi. Boost kończy też zmiana trybu lub upływ czasu. Litera trybu w żółtej ramce (niebieskiej w motywie YELLOW) oznacza, że można puścić przycisk. Podczas Boost w miejscu litery widać pozostałe sekundy. Przytrzymanie `UP` przez 5 sekund przełącza światło w `EVISTDRIVE`, a w pozostałych profilach po 4 sekundach.
+
+Odmowa może pokazać `BOOST: HOT` (temperatura), `BOOST: BATTERY` (bateria), `BOOST: LOW VOLT` (niskie napięcie), `BOOST: WALK` (włączony Walk), `BOOST: MODE` (tryb) lub `BOOST: ERROR` (błąd albo nieokreślona odmowa). Sprawdź odpowiedni warunek i dokumentację silnika.
+
 ### 6.7. `ASSIST MODES` – dostępne tryby
 
 Pięć wierszy E, T, S, S+ i B ma niezależne przełączniki `ON`/`OFF`. Po edycji wybierz `SAVE`. Na ekranie jazdy `UP` przechodzi tylko po włączonych trybach i zatrzymuje się na najwyższym włączonym. Z `ASSIST OFF` przechodzi do najniższego włączonego trybu. `DOWN` przechodzi przez włączone tryby w dół, a z najniższego do `ASSIST OFF`. Gdy wszystkie tryby są wyłączone, wspomaganie pozostaje `OFF`. Wyłączenie aktualnie używanego trybu po zapisie ustawia `ASSIST OFF`.
 
 ![Przełączniki trybów wspomagania](images/assist_modes.png)
+
+## SETUP – konfiguracja roweru i kalibracja
+
+Otwórz `SETTING → SETUP`. `MOTOR CALIBRATION`, `ALL SETTINGS` i `BACK` są dostępne dla każdego `PROFILE`. `BIKE SETUP` i `BATTERY SETUP` wymagają `EVISTDRIVE`. Profil zgodny z oprogramowaniem silnika wybierz w `BIKE → ASSIST PROFILE`. Zmiana profilu zamyka konfigurację i przerywa trwającą kalibrację. `ALL SETTINGS` otwiera menu ustawień.
+
+### BIKE SETUP i BATTERY SETUP
+
+`BIKE SETUP` prowadzi przez ustawienia koła, baterii, podsumowanie i kalibrację czujnika położenia. `BATTERY SETUP` zmienia tylko ustawienia baterii. Wybierz `TYPE`, `CAPACITY AH` (1–60 Ah) i `MAX CURRENT A` (1–40 A). Wybierz `NEXT`, sprawdź `SUMMARY / SAVE` i wybierz `SAVE`. Po błędzie zapisu wartości pozostają do ponowienia.
+
+Wybierz ustawienie zgodne z baterią: `36 V / 10S`, `40 V / 11S`, `48 V / 13S` lub `52 V / 14S`. Każde ustawia napięcie nominalne, maksymalne i odcięcia. `CUSTOM / KEEP VOLTAGES` zachowuje dotychczasowe pola napięć. Sprawdź napięcie na etykiecie baterii: zły wybór może ją za mocno rozładować. `MAX CURRENT A` nie może być większy niż prąd, na który pozwala bateria i jej zabezpieczenie (BMS).
+
+`SETUP NEEDED` może pojawić się, gdy silnik zgłosi nieskonfigurowane ustawienia lub odrzucone dane czujnika położenia. Naciśnij `POWER`, aby rozpocząć proponowaną konfigurację lub kalibrację, albo `UP`/`DOWN`, aby pominąć.
+
+### MOTOR CALIBRATION → POSITION SENSOR
+
+**Podczas kalibracji silnik się obraca. Unieś tylne koło nad ziemię i trzymaj ręce oraz stopy z dala od koła, korb i pedałów.** Zabezpiecz rower. Zatrzymaj koło i korby oraz wyłącz Walk. Wyświetlacz musi otrzymywać bieżące dane silnika.
+
+Przeczytaj ostrzeżenie i wybierz `START`. Na następnym ekranie przytrzymaj `UP` bez przerwy przez 2 sekundy. Nastąpi 3-sekundowe odliczanie. Dowolny przycisk podczas odliczania lub kalibracji przerywa operację. Przy `NO REPLY` naciśnij dowolny przycisk, aby zatrzymać. Przy `STOP NOT CONFIRMED / SWITCH OFF BIKE` wyłącz rower.
+
+W `EVISTDRIVE` postęp pokazuje `STEP 1 OF 3`. `OK` oznacza powodzenie, `CANCELLED` zatrzymanie, a `FAULT` błąd kalibracji. `OK` i `CANCELLED` pozostają przez 5 sekund, `FAULT` przez 15 sekund. `POWER` zamyka wynik wcześniej. Inne profile pokazują własny ekran wyniku; `MOTOR STOPPED` potwierdza zatrzymanie silnika, a nie powodzenie kalibracji.
+
+Tekst błędu określa zgłoszony problem: `MOTOR BUSY` – silnik jest zajęty; `WHEEL OR CRANK MOVED` – wykryto ruch koła lub korb; `CURRENT SENSOR` albo `POSITION SENSOR` – problem wskazanego czujnika; `MOTOR ERROR` – błąd silnika; `PEDAL PRESSED` – naciśnięto pedał; `TOOK TOO LONG` – przekroczono czas; `MOTOR SETTINGS` – problem ustawień silnika; `NO STABLE RESULT` – brak stabilnego wyniku; `WRONG DIRECTION` – niewłaściwy kierunek. Przed ponowieniem sprawdź silnik i jego dokumentację.
+
+### MOTOR CALIBRATION → TORQUE SENSOR
+
+Zerowanie jest dostępne tylko dla `BAFANG` i `FAKE TAXI`. Zatrzymaj koło i korby, wyłącz Walk, zdejmij stopy z pedałów i usuń obciążenie. Przy `FEET OFF PEDALS / NO LOAD / BAFANG OR FT MOTOR ONLY` naciśnij `POWER`, aby potwierdzić, albo `DOWN`, aby wyjść. `ACCEPTED`, `REJECTED` lub `NO RESPONSE` pokazuje odpowiedź silnika. `NOT FOR THIS MOTOR` oznacza, że podłączony jest silnik z oprogramowaniem EVistDrive: wyświetlacz nic do niego nie wysłał. Zmień wtedy `PROFILE` na `EVISTDRIVE`.
 
 ## 7. INFORMATION – dane i diagnostyka
 
@@ -415,6 +477,8 @@ Pola surowe nie mają przypisanej interpretacji użytkowej w projekcie i nie nal
 ### 7.5. `ERRORS` – kody błędów
 
 Pokazuje historię `E-CODE` (do dziesięciu pozycji w pamięci, na ekranie do sześciu ostatnich), ostatnie kody ze źródeł `CTRL`, `SENS` i `BATT`, a także licznik odbioru `CAN RX`. Nie wszystkie kody są dopisywane do trwałej historii; niewielkie/wybrane kody i bezpośrednie duplikaty są filtrowane.
+
+Kod ma zawsze dwie cyfry, na przykład `08` albo `25`. `CTRL`, `SENS` i `BATT` pokazują ostatni stan sterownika, czujnika i baterii. Znaczenie kodów sprawdź w dokumentacji silnika.
 
 Brak kodu na ekranie nie wyklucza błędu kontrolera — pamięć i interfejs zależą od odbieranych ramek CAN.
 
@@ -458,12 +522,15 @@ Komunikat `SAVE`, `SAVING` albo `WRITING` nie zawsze oznacza, że zapis już si�
 
 `BACK` zwykle porzuca niewprowadzone zmiany w edytorze, ale zapis rozpoczęty wcześniej może nadal trwać. Ustawienia z prostych ekranów, np. `UNIT`, są zgłaszane do zapisu natychmiast po zmianie. W niektórych kompilacjach może istnieć `WRITE LOCK`/`SAVE DISABLED` — wówczas zapamiętywanie ustawień nie jest gwarantowane.
 
-**Uwaga przy aktualizacji wersji:** mechanizm pamięci zawiera numer wersji firmware. Po wykryciu rekordu z innej wersji może przywrócić preferencje użytkownika do wartości domyślnych, zachowując liczniki jazdy i część historii. Po aktualizacji skontroluj motyw, pola, limity i ustawienia wspomagania.
+**Po aktualizacji wyświetlacza:** Gdy zapis pochodzi z innej wersji, preferencje wyświetlacza i ustawienia trybu jazdy wracają do wartości domyślnych. Wybrany `PROFILE` silnika, liczniki jazdy i zapisana historia błędów pozostają. Ustawienia sterownika są przechowywane oddzielnie. Po aktualizacji sprawdź motyw, pola, limity i ustawienia wspomagania.
 
 ## 9. Komunikaty i ostrzeżenia
 
 | Komunikat | Znaczenie i sugerowane działanie |
 |---|---|
+| `SETUP NEEDED` | Uruchom proponowaną konfigurację lub pomiń ją. |
+| `STOP NOT CONFIRMED` / `SWITCH OFF BIKE` | Zatrzymanie niepotwierdzone; wyłącz rower. |
+| `BOOST: HOT` / `BATTERY` / `LOW VOLT` / `ERROR` / `WALK` / `MODE` | Odmowa Boost; znaczenie opisano w rozdziale `BOOST`. |
 | `MOTOR HOT` | Temperatura silnika osiągnęła skonfigurowany próg ostrzeżenia. Zmniejsz obciążenie i sprawdź odczyt. |
 | `CTRL HOT` | Temperatura kontrolera przekroczyła próg. Zmniejsz obciążenie. |
 | `MOTOR+CTRL HOT` | Ostrzeżenie temperatury obu źródeł. |
@@ -485,6 +552,10 @@ Komunikat `SAVE`, `SAVING` albo `WRITING` nie zawsze oznacza, że zapis już si�
 Ostrzeżenia temperatur są **informacyjne**. W tej wersji sam mechanizm ostrzegania na HMI nie wysyła komendy obniżenia mocy silnika.
 
 ## 10. Rozwiązywanie typowych problemów
+
+**Nie ma `BOOST` lub `BIKE SETUP`.** Sprawdź `PROFILE`; Boost wymaga też zgodnego sterownika.
+
+**Kalibracja nie startuje.** Zatrzymaj koło i korby, wyłącz Walk i sprawdź połączenie z silnikiem.
 
 **Nie mogę wejść do menu.** Wróć na ekran jazdy; jednocześnie trzymaj `UP` i `DOWN` przez około 0,5 s. Nie jest to długie przytrzymanie `POWER`.
 
@@ -542,24 +613,9 @@ Ostrzeżenia temperatur są **informacyjne**. W tej wersji sam mechanizm ostrzeg
 
 ## 13. Podstawa dokumentacji i weryfikacja
 
-Dokument opracowano przede wszystkim na podstawie rzeczywistych nazw, obsługi przycisków i walidacji zaimplementowanych w:
+Funkcje 10.32–10.39 sprawdzono w testach na komputerze i symulatorze. Wersji 10.39 nie potwierdzono jeszcze na wyświetlaczu. Działanie zależy od zgodności sterownika.
 
-- `src/dpc245_app.c`, `include/dpc245_app.h` – struktura menu, skróty i nawigacja,
-- `src/advanced_settings.c`, `include/advanced_settings.h` – strony edycji, zakresy i zapis,
-- `src/ui_dashboard.c` – dokładne etykiety, pola dolne, motywy i komunikaty,
-- `src/dpc245_keys.c`, `docs/INPUT_AND_POWER.md` – przyciski i Walk Assist,
-- `src/evist_preferences.c` – domyślne preferencje,
-- `src/ride_mode.c`, `include/ride_mode.h` – LEGAL/OFFROAD,
-- `src/light_controller.c` – tryby jasności i czujnik światła,
-- `src/dpc245_runtime.c` – statystyki jazdy, moc rowerzysty i reset,
-- `src/dpc245_settings.c` – lokalne ustawienia, domyślne wartości,
-- `src/main.c` – integracja pamięci, komunikacji i konfiguracji,
-- `docs/UI.md`, `docs/PERSISTENCE.md`, `docs/FEATURE_COVERAGE.md` – dokumentacja techniczna,
-- `README.md` – wersja i informacje o wydaniu.
-
-**Uwaga o wersjach:** numer bieżącej wersji (**10.31**) podają `include/app_config.h`, `Makefile` i `CHANGELOG.md`; to one są źródłem prawdy.
-
-**Weryfikacja przed oznaczeniem instrukcji jako zatwierdzonej:** opiekun projektu powinien porównać tę instrukcję z aktualnym `HEAD`, poprawić rozbieżności i wygenerować/zweryfikować zrzuty z symulatora. W szczególności trzeba potwierdzić na urządzeniu fizycznym: zachowanie `AUTO OFF`, kierunek skali `ACCELERATION`, wpływ wartości `LEVEL` na jasność, szczegóły standardowego Walk oraz skuteczne zastosowanie RIDE na konkretnym kontrolerze. Nie należy przedstawiać ich jako w pełni potwierdzonych testami sprzętowymi.
+Na wyświetlaczu trzeba jeszcze potwierdzić: `AUTO OFF`, kierunek skali `ACCELERATION`, wpływ `LEVEL` na jasność i działanie ustawień RIDE z konkretnym sterownikiem.
 
 ---
 

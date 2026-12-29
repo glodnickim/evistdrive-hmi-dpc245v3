@@ -11,6 +11,9 @@ Independent, GPL-3.0-or-later firmware for the Bafang DPC245 V3 and V2 bicycle d
 - 320 × 170 dashboard with STANDARD, YELLOW, ARC and WEDGE themes, ten lower information panels, ride statistics, battery and power views.
 - Assist selection, physical-key Walk control, RIDE MODE, temperature warnings, menus and configurable display lighting.
 - CAN telemetry and service transport, controller settings with validation and read-back, BLE application transport and update entry.
+- `SETUP`: guided wheel and battery setup (10S, 11S, 13S, 14S or custom), motor position calibration with safety checks and a clear result, and torque sensor zero for Bafang and Fake Taxi motors.
+- Timed `BOOST` with compatible controllers: hold UP for 2 seconds on any mode; the seconds left are shown in place of the mode letter.
+- Error history and live error status with two-digit codes.
 - External SPI settings storage with a CRC-protected record ring and a host screen simulator.
 
 ## Screenshots
@@ -25,6 +28,8 @@ Rendered by the host simulator (`make screenshots`), 2× scale.
 | **ARC** — power arc, arrow speed frame, two switchable tiles (OFFROAD ring shown) | **WEDGE** — mode wedge, side panel tiles and a tapered power bar |
 | ![Overheat warning](docs/images/overheat_warning.png) | ![Main menu](docs/images/main_menu.png) |
 | **Overheat warning** — speed turns red when a user temperature limit is reached | **Main menu** |
+| ![Boost running](docs/images/boost_running.png) | ![Error codes](docs/images/error_codes.png) |
+| **BOOST** — seconds left in place of the mode letter | **ERROR CODE** — history and live status |
 | ![THEMES page](docs/images/themes_page.png) | ![TEMP VIEW limits](docs/images/temp_view_limits.png) |
 | **THEMES** — choose, then SAVE | **TEMP VIEW** — motor and controller limits |
 | ![Advanced assist settings](docs/images/advanced_assist.png) | |
@@ -34,9 +39,9 @@ Rendered by the host simulator (`make screenshots`), 2× scale.
 
 The primary target is a Bafang DPC245 V3 display with a GD32F303 family MCU in LQFP100. The unit used for development reports 1024 KiB Flash. The application uses a 64 KiB SRAM window; 96 KiB for the leading GD32F303VGT6 candidate is inferred, not measured. The exact order-code suffix is unconfirmed. See the [hardware specification](docs/HARDWARE.md) for the memory map and interfaces.
 
-The same firmware also runs on the Bafang DPC245 V2 display. V2 and V3 share all application code and differ only in a small per-board layer (display identity, radio UART and settings-memory id). On V2 the display, keys, CAN, riding and settings persistence are verified on hardware; **BLE to the phone app is not yet tested on V2** and runs inactive by design. See the [10.31 release](https://github.com/glodnickim/evistdrive-hmi-dpc245v3/releases/tag/v10.31) for a prebuilt V2 image.
+The same firmware also runs on the Bafang DPC245 V2 display. V2 and V3 share all application code and differ only in a small per-board layer (display identity, radio UART and settings-memory id). On V2 the display, keys, CAN and riding were verified on hardware; settings persistence has not yet been reconfirmed through a full power cycle on that build; **BLE to the phone app is not supported on V2 yet**: that display uses a different radio module and the link has not been tested. Prebuilt images for both displays are on the [releases page](https://github.com/glodnickim/evistdrive-hmi-dpc245v3/releases).
 
-The author uses this firmware regularly. New features are checked on a stand before road use. Verify display and controller settings on your own setup.
+The author uses this firmware regularly. Version 10.39: functions added in 10.32–10.39 were checked with host tests and the simulator. Version 10.39 has not yet been confirmed on a display. Verify display and controller settings on your own setup.
 
 ## Build and update
 

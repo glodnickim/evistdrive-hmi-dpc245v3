@@ -6,6 +6,7 @@
 #include "dpc245_runtime.h"
 #include "evist_preferences.h"
 #include "advanced_settings.h"
+#include "bike_setup.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -31,7 +32,8 @@ typedef enum {
     DPC245_APP_SCREEN_INFO_CONTROLLER,
     DPC245_APP_SCREEN_INFO_SENSOR,
     DPC245_APP_SCREEN_INFO_ERRORS,
-    DPC245_APP_SCREEN_ADVANCED
+    DPC245_APP_SCREEN_ADVANCED,
+    DPC245_APP_SCREEN_SETUP_MENU, DPC245_APP_SCREEN_SETUP, DPC245_APP_SCREEN_SETUP_NEEDED, DPC245_APP_SCREEN_CAL_MENU
 } dpc245_app_screen_t;
 
 typedef enum {
@@ -88,9 +90,19 @@ typedef struct {
     dpc245_runtime_t runtime;
     evist_preferences_t preferences;
     evist_advanced_t advanced;
+    bike_setup_t setup;
+    evist_firmware_profile_t setup_profile;
+    bool setup_txn_active, setup_boot_checked, setup_boot_active;
+    bool setup_notice_pending, setup_notice_halls, setup_cancel_tx, motor_link;
+    uint8_t setup_raw_keys;
+    bool keys_wait_release, keys_stale; uint32_t keys_down_ms, keys_open_ms; /* after a screen closed by itself */
+    uint32_t setup_speed_rx_ms, setup_cadence_rx_ms;
+    uint32_t setup_boot_due_ms;
+
     dpc245_app_screen_t screen;
     dpc245_dashboard_field_t dashboard_field;
     uint8_t selection;
+    bool boost_menu_available;
     uint8_t detail_page; /* Information sub-page selector */
     uint8_t list_selection; /* row of the list the user left; restored on return */
     uint8_t pending_theme;
@@ -186,6 +198,17 @@ typedef struct {
     uint8_t ble_rejected_reason;
 } dpc245_app_t;
 
+bool dpc245_app_boost_start_txn(dpc245_app_t *c, evist_ctrl_txn_t *txn, uint32_t now);
+bool dpc245_app_motor_write_locked(const dpc245_app_t *c);
+void dpc245_app_setup_inputs(dpc245_app_t *c, const bafang_telemetry_t *t, uint8_t raw, uint32_t now);
+/* Torque zero is allowed now: confirmed screen, fresh data, bike and crank still, Walk off. */
+bool dpc245_app_torque_safe(const dpc245_app_t *c, uint32_t now);
+/* Every loop: seen is false once the motor was silent for 2 s. Its return re-reads 0x6017. */
+void dpc245_app_motor_link(dpc245_app_t *c, bool seen, uint32_t now);
+bool dpc245_app_setup_next_tx(dpc245_app_t *c, evist_ctrl_txn_t *txn, uint32_t now, bafang_can_frame_t *out);
+bool dpc245_app_setup_start_txn(dpc245_app_t *c, evist_ctrl_txn_t *txn, bool controller_seen, uint32_t now);
+void dpc245_app_setup_result(dpc245_app_t *c, evist_txn_result_t result, const uint8_t data[64], uint32_t now);
+
 void dpc245_app_init(dpc245_app_t *c,
                              const dpc245_settings_t *settings);
 
@@ -223,6 +246,8 @@ void dpc245_app_ride_applied(dpc245_app_t *c,const evist_ride_apply_t *result);
 void dpc245_app_ride_wheel_verified(dpc245_app_t *c,const uint8_t data[64]);
 
 /* Menu labels/order. */
+size_t dpc245_app_menu_count_for(const dpc245_app_t *c);
+const char *dpc245_app_menu_label_for(const dpc245_app_t *c, size_t index);
 size_t dpc245_app_menu_count(dpc245_app_screen_t screen);
 const char *dpc245_app_menu_label(dpc245_app_screen_t screen, size_t index);
 const char *dpc245_app_dashboard_field_label(dpc245_dashboard_field_t field);

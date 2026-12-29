@@ -27,6 +27,8 @@ Application key codes:
 | POWER+DOWN held combination | `0x08` |
 | very-long class | `0x1B` |
 
+In the EVISTDRIVE profile the UP hold has two steps: 2 s shows the Boost cue and release between 2 and 5 s requests Boost; 5 s toggles the light and cancels the cue. In BAFANG and FAKE TAXI the light toggles at 4 s and there is no Boost step. Boost is requested only by this hold, on every mode; a short UP on mode B has no action. When Boost is not available, release between 2 and 5 s counts as a short UP.
+
 POWER held does not request a software shutdown. Power removal is owned by the board/controller power path.
 
 ### Value editing repeat

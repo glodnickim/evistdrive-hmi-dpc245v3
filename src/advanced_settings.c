@@ -2,17 +2,18 @@
 #include "advanced_settings.h"
 #include "assist_profile.h"
 #include "app_config.h"
+#include "boost.h"
 
-#define MENU_ITEMS 13u
-#define MENU_EXIT  12u
+#define MENU_ITEMS 14u
+#define MENU_EXIT  13u
 
 static const char *const menu_items[MENU_ITEMS] = {
     "WHEEL", "ASSIST", "ACCEL", "POWER GRAPH", "FIRMWARE",
-    "BATTERY", "LIGHT", "PANELS", "QUICK WALK", "MODE", "DIAG", "ASSIST MODES", "EXIT"
+    "BATTERY", "LIGHT", "PANELS", "QUICK WALK", "BOOST", "MODE", "DIAG", "ASSIST MODES", "EXIT"
 };
 static const evist_adv_screen_t menu_targets[MENU_EXIT] = {
     EVIST_ADV_WHEEL, EVIST_ADV_ASSIST, EVIST_ADV_ACCEL, EVIST_ADV_GRAPH, EVIST_ADV_FIRMWARE,
-    EVIST_ADV_BATTERY, EVIST_ADV_LIGHT, EVIST_ADV_PANELS, EVIST_ADV_QUICK_WALK, EVIST_ADV_MODE, EVIST_ADV_DIAG,
+    EVIST_ADV_BATTERY, EVIST_ADV_LIGHT, EVIST_ADV_PANELS, EVIST_ADV_QUICK_WALK, EVIST_ADV_BOOST, EVIST_ADV_MODE, EVIST_ADV_DIAG,
     EVIST_ADV_MODES
 };
 
@@ -109,7 +110,14 @@ static void open_accel(evist_advanced_t *a) {
 
 void evist_advanced_open_page(evist_advanced_t *a, evist_adv_screen_t screen) {
     if (!a) return;
-    if (screen == EVIST_ADV_WHEEL) open_wheel(a);
+    if (screen == EVIST_ADV_BOOST) {
+        if (!boost_available()) return;
+        a->boost_flags=a->boost_base_flags=boost_settings()->flags & 3u;
+        a->boost_seconds=a->boost_base_seconds=boost_settings()->seconds;
+        boost_refresh();
+        a->boost_was_available=true; enter(a,screen);
+    }
+    else if (screen == EVIST_ADV_WHEEL) open_wheel(a);
     else if (screen == EVIST_ADV_ASSIST) open_assist(a);
     else if (screen == EVIST_ADV_ACCEL) open_accel(a);
     else if (screen == EVIST_ADV_DIAG) { a->diag_page = 0u; enter(a, screen); }
@@ -171,6 +179,7 @@ void evist_advanced_open(evist_advanced_t *a, const evist_preferences_t *p, uint
     else evist_preferences_defaults(&a->working);
     a->committed = a->working;
     a->screen = EVIST_ADV_MENU;
+    a->boost_was_available=boost_available();
     a->cursor = 0u;
     a->edit = false;
     a->preferences_changed = false;
@@ -251,7 +260,8 @@ void evist_advanced_accel_loaded(evist_advanced_t *a) {
 size_t evist_advanced_row_count(const evist_advanced_t *a) {
     if (!a) return 0u;
     switch (a->screen) {
-    case EVIST_ADV_MENU:       return MENU_ITEMS;
+    case EVIST_ADV_MENU:       return MENU_ITEMS-(boost_available()?0u:1u);
+    case EVIST_ADV_BOOST:      return (a->boost_flags&1u)?5u:3u;
     case EVIST_ADV_WHEEL:      return EVIST_WHEEL_ROWS;
     case EVIST_ADV_ASSIST:     return (size_t)evist_advanced_assist_cells(a) + 2u;
     case EVIST_ADV_ACCEL:      return (a->accel_mode == EVIST_ACCEL_PER_LEVEL ?
@@ -270,7 +280,7 @@ size_t evist_advanced_row_count(const evist_advanced_t *a) {
     }
 }
 
-const char *evist_advanced_menu_label(size_t i) { return i < MENU_ITEMS ? menu_items[i] : ""; }
+const char *evist_advanced_menu_label(size_t i) { if (!boost_available() && i>=9u) i++; return i < MENU_ITEMS ? menu_items[i] : ""; }
 
 const char *evist_advanced_screen_title(evist_adv_screen_t s) {
     switch (s) {
@@ -285,6 +295,7 @@ const char *evist_advanced_screen_title(evist_adv_screen_t s) {
     case EVIST_ADV_TEMP_VIEW:  return "TEMP VIEW";
     case EVIST_ADV_MODES:      return "ASSIST MODES";
     case EVIST_ADV_QUICK_WALK: return "QUICK WALK";
+    case EVIST_ADV_BOOST: return "BOOST";
     case EVIST_ADV_MODE:       return "RIDE MODE";
     case EVIST_ADV_DIAG:       return "DIAGNOSTICS";
     default:                   return "ADVANCED SETTINGS";
@@ -327,23 +338,27 @@ static void wheel_edit(evist_advanced_t *a, bool up) {
     if (changed) a->wheel_dirty = true;
 }
 
-static void wheel_save(evist_advanced_t *a) {
-    if (!a->wheel_valid) { a->status = "READ FIRST"; return; }
+bool evist_advanced_wheel_stage(evist_advanced_t *a) {
+    if (!a->wheel_valid) { a->status = "READ FIRST"; return false; }
     if (a->ride_effective_mode == EVIST_RIDE_LEGAL) a->wheel_speed_centi_kph = a->ride_committed.legal_x100;
     const wheel_diameter_t *d = &diameters[a->wheel_diameter_index];
     if (a->wheel_diameter_index != 0u &&
         (a->wheel_circumference_mm < d->circ_min || a->wheel_circumference_mm > d->circ_max)) {
         a->status = "CIRC OUT OF RANGE FOR DIAMETER";
-        return;
+        return false;
     }
     if (a->wheel_speed_centi_kph < (a->ride_effective_mode == EVIST_RIDE_OFFROAD ?
                                      a->ride_committed.legal_x100 : EVIST_WHEEL_SPEED_MIN) ||
         a->wheel_speed_centi_kph > EVIST_WHEEL_SPEED_MAX ||
         a->wheel_circumference_mm < EVIST_WHEEL_CIRC_MIN || a->wheel_circumference_mm > EVIST_WHEEL_CIRC_MAX) {
         a->status = "RANGE 10-70 KM/H, CIRC 500-3000";
-        return;
+        return false;
     }
-    request(a, EVIST_ADV_REQ_WRITE_WHEEL, "WRITING");
+    return true;
+}
+
+static void wheel_save(evist_advanced_t *a) {
+    if(evist_advanced_wheel_stage(a))request(a,EVIST_ADV_REQ_WRITE_WHEEL,"WRITING");
 }
 
 static void wheel_key(evist_advanced_t *a, evist_adv_key_t k) {
@@ -511,7 +526,7 @@ static void preference_edit(evist_advanced_t *a, bool up) {
         cycle_u16(&w->graph_scale_w, 250u, 3000u, 25u, up, a->repeat_active);
         break;
     case EVIST_ADV_FIRMWARE:
-        w->firmware_profile = w->firmware_profile == EVIST_PROFILE_BAFANG ? EVIST_PROFILE_FAKE_TAXI : EVIST_PROFILE_BAFANG;
+        w->firmware_profile = (evist_firmware_profile_t)(((unsigned)w->firmware_profile + 1u) % 3u);
         break;
     case EVIST_ADV_BATTERY: {
         static const uint8_t bits[4] = {EVIST_BATTERY_ICON, EVIST_BATTERY_SOC, EVIST_BATTERY_VOLT, EVIST_BATTERY_BAR};
@@ -603,18 +618,79 @@ static void preference_key(evist_advanced_t *a, evist_adv_key_t k) {
     a->edit = true;
 }
 
+static const char boost_saved_text[]="VERIFY OK", boost_pending_text[]="OK, STORED AT STOP";
+
+/* Take newer controller values into the rows the rider has not changed. */
+static void boost_page_follow(evist_advanced_t *a) {
+    const boost_settings_t *s=boost_settings();
+    size_t rows=evist_advanced_row_count(a);
+    uint8_t flags=s->flags&3u, changed=(uint8_t)(flags^a->boost_base_flags);
+    uint8_t edited=(uint8_t)(a->boost_flags^a->boost_base_flags);
+    a->boost_flags^=(uint8_t)(changed&~edited);
+    if (a->boost_seconds==a->boost_base_seconds) a->boost_seconds=s->seconds;
+    a->boost_base_flags=flags; a->boost_base_seconds=s->seconds;
+    if (a->status==boost_pending_text && s->persisted) a->status=boost_saved_text;
+    /* TIME and MODES appear or vanish with ENABLE: the old cursor would mean another row. */
+    if (evist_advanced_row_count(a)!=rows) { a->cursor=0u; a->edit=false; }
+}
+
+void evist_advanced_boost_sync(evist_advanced_t *a) {
+    if (!a) return;
+    bool available=boost_available();
+    if (a->screen==EVIST_ADV_BOOST && available && !a->busy && a->request==EVIST_ADV_REQ_NONE) boost_page_follow(a);
+    if (a->screen==EVIST_ADV_BOOST && !available) {
+        a->request=EVIST_ADV_REQ_NONE; a->busy=false; a->active_request=EVIST_ADV_REQ_NONE;
+        back_to_menu(a);
+    }
+    if (a->boost_was_available!=available) {
+        if (a->menu_cursor>=9u) a->menu_cursor=(uint8_t)(a->menu_cursor+(available?1:-1));
+        if (a->screen==EVIST_ADV_MENU && a->cursor>=9u) a->cursor=(uint8_t)(a->cursor+(available?1:-1));
+        a->boost_was_available=available;
+    }
+    if (a->screen==EVIST_ADV_MENU && a->cursor>=evist_advanced_row_count(a)) a->cursor=(uint8_t)(evist_advanced_row_count(a)-1u);
+}
+
+static void boost_key(evist_advanced_t *a, evist_adv_key_t k) {
+    if (a->busy || a->request!=EVIST_ADV_REQ_NONE) return;
+    uint8_t rows=(uint8_t)evist_advanced_row_count(a);
+    if (a->edit) {
+        if (k!=EVIST_ADV_KEY_POWER) a->status=""; /* the last result does not cover the new value */
+        if (k==EVIST_ADV_KEY_POWER) a->edit=false;
+        else if (a->cursor==0u) a->boost_flags^=1u;
+        else if (a->cursor==2u) a->boost_flags^=2u;
+        else { uint16_t seconds=a->boost_seconds; cycle_u16(&seconds,10u,60u,10u,k==EVIST_ADV_KEY_UP,a->repeat_active); a->boost_seconds=(uint8_t)seconds; }
+    } else if (k==EVIST_ADV_KEY_UP) a->cursor=wrap_up(a->cursor,rows);
+    else if (k==EVIST_ADV_KEY_DOWN) a->cursor=wrap_down(a->cursor,rows);
+    else if (a->cursor==rows-1u) back_to_menu(a);
+    else if (a->cursor==rows-2u) {
+#if EVIST_ENABLE_CONFIG_WRITES
+        request(a,EVIST_ADV_REQ_WRITE_BOOST,"READING");
+#else
+        a->status="WRITES DISABLED IN THIS BUILD";
+#endif
+    } else a->edit=true;
+}
+
 void evist_advanced_key(evist_advanced_t *a, evist_adv_key_t k) {
     if (!a || k == EVIST_ADV_KEY_NONE) return;
+    /* The page is about to close; this key must not act on whatever replaces it. */
+    if (a->screen == EVIST_ADV_BOOST && !boost_available()) return;
+    size_t boost_rows = a->screen == EVIST_ADV_BOOST ? evist_advanced_row_count(a) : 0u;
+    evist_advanced_boost_sync(a);
+    /* Rows changed since the last frame: this key was meant for what is still on the panel. */
+    if (boost_rows && evist_advanced_row_count(a) != boost_rows) return;
     switch (a->screen) {
     case EVIST_ADV_MENU:
-        if (k == EVIST_ADV_KEY_UP) a->cursor = wrap_up(a->cursor, MENU_ITEMS);
-        else if (k == EVIST_ADV_KEY_DOWN) a->cursor = wrap_down(a->cursor, MENU_ITEMS);
-        else if (a->cursor >= MENU_EXIT) a->exit_requested = true;
+        if (k == EVIST_ADV_KEY_UP) a->cursor = wrap_up(a->cursor, evist_advanced_row_count(a));
+        else if (k == EVIST_ADV_KEY_DOWN) a->cursor = wrap_down(a->cursor, evist_advanced_row_count(a));
+        else if (a->cursor >= evist_advanced_row_count(a)-1u) a->exit_requested = true;
         else {
             a->menu_cursor = a->cursor; /* remembered so the page can return to this row */
-            evist_advanced_open_page(a, menu_targets[a->cursor]);
+            evist_advanced_open_page(a, menu_targets[a->cursor+(!boost_available() && a->cursor>=9u?1u:0u)]);
         }
         return;
+    case EVIST_ADV_BOOST:
+        boost_key(a,k); return;
     case EVIST_ADV_ACCEL:
         accel_key(a, k);
         return;
@@ -663,6 +739,16 @@ void evist_advanced_on_result(evist_advanced_t *a, evist_txn_kind_t kind,
     a->active_request = EVIST_ADV_REQ_NONE;
     bool ok = result == EVIST_TXN_OK && data;
     switch (kind) {
+    case EVIST_TXN_WRITE_BOOST: {
+        boost_settings_t settings;
+        const char *text=evist_txn_result_text(result);
+        if (ok && boost_available() && boost_decode(data,8u,&settings)) {
+            boost_set_settings(&settings);
+            text=settings.persisted?boost_saved_text:boost_pending_text;
+        } else boost_refresh(); /* a lost reply can hide an accepted write */
+        if (a->screen==EVIST_ADV_BOOST) a->status=text;
+        return;
+    }
     case EVIST_TXN_READ_WHEEL:
         if (a->screen != EVIST_ADV_WHEEL) return;
         if (ok) { wheel_load(a, data); a->status = ""; }

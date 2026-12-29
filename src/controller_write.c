@@ -2,6 +2,7 @@
 #include "controller_write.h"
 #include "assist_profile.h"
 #include "app_config.h"
+#include "boost.h"
 #include <stddef.h>
 
 #define WHEEL_ACK_MS          600u
@@ -12,6 +13,8 @@
 
 #define ASSIST_FRAME_COUNT      9u
 #define ASSIST_TX_TIMEOUT_MS  334u
+/* The write follows the motor's answer at once or not at all. */
+#define TORQUE_ZERO_AFTER_ID_MS 200u
 #define ASSIST_SETTLE_MS      500u
 #define ASSIST_READ_MS        450u
 #define ASSIST_READ_GAP_MS    150u
@@ -19,6 +22,10 @@
 #define ACCEL_DISCOVERY_MS    600u
 #define ACCEL_DISCOVERY_DRAIN_MS 300u
 #define ACCEL_BLOCK_READ_MS  1050u
+
+/* A frame that cannot be handed to CAN (motor off, all mailboxes waiting for an ACK) must end the
+ * operation, not leave the user on SAVING. Far above the few ms of a busy but working bus. */
+#define TX_WAIT_MS           2000u
 
 #define REQUESTER BAFANG_NODE_HMI
 
@@ -56,18 +63,24 @@ static bool is_block_write(const evist_ctrl_txn_t *t) {
 }
 
 static uint8_t read_sub(const evist_ctrl_txn_t *t) {
+    if ((t->kind == EVIST_TXN_READ_BOOST || t->kind == EVIST_TXN_WRITE_BOOST)) return 0x38u;
+    if (t->kind == EVIST_TXN_CAL_REPORT) return 0x17u;
     if (is_start_angle(t)) return 0xD9u;
     if (t->kind == EVIST_TXN_READ_ACCEL_P0 || t->kind == EVIST_TXN_WRITE_APP_P0) return 0x10u;
     if (t->kind == EVIST_TXN_READ_ACCEL_P2 || t->kind == EVIST_TXN_WRITE_APP_P2) return 0x12u;
     return 0x11u;
 }
 
+static bool torque_allowed(evist_firmware_profile_t profile) {
+    return profile == EVIST_PROFILE_BAFANG || profile == EVIST_PROFILE_FAKE_TAXI;
+}
+
 static bool is_write(const evist_ctrl_txn_t *t) {
-    return t->kind == EVIST_TXN_WRITE_WHEEL || t->kind == EVIST_TXN_WRITE_ASSIST || is_app_write(t);
+    return t->kind == EVIST_TXN_TORQUE_ZERO || t->kind == EVIST_TXN_CAL_START || t->kind == EVIST_TXN_WRITE_WHEEL || t->kind == EVIST_TXN_WRITE_ASSIST || is_app_write(t);
 }
 
 static uint8_t payload_len(const evist_ctrl_txn_t *t) {
-    return is_start_angle(t) ? 2u : is_wheel(t) ? EVIST_WHEEL_PAYLOAD_LEN : EVIST_ASSIST_BLOCK_LEN;
+    return (t->kind == EVIST_TXN_READ_BOOST || t->kind == EVIST_TXN_WRITE_BOOST) ? 8u : t->kind == EVIST_TXN_CAL_START ? 0u : t->kind == EVIST_TXN_CAL_REPORT ? 40u : is_start_angle(t) ? 2u : is_wheel(t) ? EVIST_WHEEL_PAYLOAD_LEN : EVIST_ASSIST_BLOCK_LEN;
 }
 
 static void finish(evist_ctrl_txn_t *t, evist_txn_result_t result) {
@@ -129,6 +142,53 @@ bool evist_ctrl_txn_busy(const evist_ctrl_txn_t *t) {
 
 static bool can_start(const evist_ctrl_txn_t *t) {
     return t && !evist_ctrl_txn_busy(t);
+}
+
+bool evist_ctrl_txn_read_boost(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now) {
+    if (!can_start(t) || profile != EVIST_PROFILE_EVISTDRIVE) return false;
+    begin(t, EVIST_TXN_READ_BOOST, now); return true;
+}
+
+bool evist_ctrl_txn_write_boost(evist_ctrl_txn_t *t, evist_firmware_profile_t profile,
+                                 uint8_t flags, uint8_t seconds, uint32_t now) {
+#if !EVIST_ENABLE_CONFIG_WRITES
+    (void)t; (void)profile; (void)flags; (void)seconds; (void)now; return false;
+#else
+    if (!can_start(t) || profile != EVIST_PROFILE_EVISTDRIVE || (flags & ~3u) ||
+        seconds < 10u || seconds > 60u || seconds % 10u) return false;
+    begin(t, EVIST_TXN_WRITE_BOOST, now);
+    t->boost_flags=flags; t->boost_seconds=seconds;
+    t->step=EVIST_TXN_STEP_SEND_READ; t->due_ms=now+ASSIST_TX_TIMEOUT_MS;
+    return true;
+#endif
+}
+
+bool evist_ctrl_txn_cal_start(evist_ctrl_txn_t *t, uint32_t now) {
+#if !EVIST_ENABLE_CONFIG_WRITES
+    (void)t; (void)now; return false;
+#else
+    if (!can_start(t)) return false;
+    begin(t, EVIST_TXN_CAL_START, now); t->cal_requester = BAFANG_NODE_HMI; return true;
+#endif
+}
+bool evist_ctrl_txn_cal_start_profile(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now) {
+    if (!evist_ctrl_txn_cal_start(t, now)) return false;
+    t->cal_requester = profile == EVIST_PROFILE_EVISTDRIVE ? BAFANG_NODE_HMI : BAFANG_NODE_BESST;
+    return true;
+}
+bool evist_ctrl_txn_torque_zero(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now) {
+#if !EVIST_ENABLE_CONFIG_WRITES
+    (void)t; (void)profile; (void)now; return false;
+#else
+    if (!can_start(t) || !torque_allowed(profile)) return false;
+    begin(t, EVIST_TXN_TORQUE_ZERO, now);
+    /* The motor says what it is first; see evist_ctrl_txn_torque_next_tx(). */
+    t->step = EVIST_TXN_STEP_SEND_READ; t->due_ms = now; return true;
+#endif
+}
+bool evist_ctrl_txn_cal_report(evist_ctrl_txn_t *t, uint32_t now) {
+    if (!can_start(t)) return false;
+    begin(t, EVIST_TXN_CAL_REPORT, now); return true;
 }
 
 bool evist_ctrl_txn_read_wheel(evist_ctrl_txn_t *t, uint32_t now) {
@@ -251,6 +311,18 @@ static void assist_write_frame(const evist_ctrl_txn_t *t, uint8_t index, bafang_
 }
 
 static bool send_write(evist_ctrl_txn_t *t, uint32_t now, bafang_can_frame_t *f) {
+    if (t->kind == EVIST_TXN_WRITE_BOOST) {
+        f->id=controller_id(BAFANG_CAN_OP_WRITE,0x60u,0x38u); f->dlc=8u;
+        copy_bytes(f->data,t->expected,8u); t->write_attempts++;
+        t->step=EVIST_TXN_STEP_WAIT_ACK; t->due_ms=now+WHEEL_ACK_MS;
+        return true;
+    }
+    if (t->kind == EVIST_TXN_CAL_START) {
+        f->id = bafang_can_id_encode((bafang_can_id_t){.src=t->cal_requester,
+            .dst=BAFANG_NODE_CONTROLLER, .type=BAFANG_CAN_OP_WRITE, .cmd=0x62u});
+        f->dlc = t->cal_requester == BAFANG_NODE_BESST ? 5u : 0u; t->step = EVIST_TXN_STEP_WAIT_ACK;
+        t->due_ms = now + 600u; return true;
+    }
     if (is_wheel(t)) {
         f->id = controller_id(BAFANG_CAN_OP_WRITE, 0x32u, 0x03u);
         f->dlc = EVIST_WHEEL_PAYLOAD_LEN;
@@ -298,9 +370,32 @@ static bool send_read(evist_ctrl_txn_t *t, uint32_t now, bafang_can_frame_t *f) 
     return true;
 }
 
+bool evist_ctrl_txn_torque_next_tx(evist_ctrl_txn_t *t, evist_firmware_profile_t profile,
+                                   bool safe, uint32_t now, bafang_can_frame_t *out) {
+    if (!t || !out || t->kind != EVIST_TXN_TORQUE_ZERO) return false;
+    frame_clear(out);
+    if (t->step != EVIST_TXN_STEP_SEND_READ && t->step != EVIST_TXN_STEP_SEND_WRITE) return false;
+    if (!torque_allowed(profile) || !safe) { finish(t, EVIST_TXN_REJECTED); return false; }
+    /* An EVistDrive motor takes 0x6101 as "reset all settings". The selected profile does not
+     * prove which motor is connected, so the motor's own text 0x6001 is read before every zero.
+     * Only a motor that answered, and is not EVistDrive, gets the write. */
+    if (t->step == EVIST_TXN_STEP_SEND_READ) {
+        (void)bafang_build_read_query(out, BAFANG_NODE_CONTROLLER, 0x60u, 1u);
+        t->read_attempts++; t->step = EVIST_TXN_STEP_WAIT_READ; t->due_ms = now + ASSIST_READ_MS;
+        t->block_start_seen = false;
+        return true;
+    }
+    /* Service tool (5) -> drive (2), WRITE(0), 0x6101, empty payload. */
+    out->id = bafang_can_id_encode((bafang_can_id_t){.src=BAFANG_NODE_BESST,
+        .dst=BAFANG_NODE_CONTROLLER, .type=BAFANG_CAN_OP_WRITE, .cmd=0x61u, .sub=1u});
+    t->step = EVIST_TXN_STEP_WAIT_ACK; t->due_ms = now + 600u; return true;
+}
+
 bool evist_ctrl_txn_next_tx(evist_ctrl_txn_t *t, uint32_t now, bafang_can_frame_t *out) {
     if (!t || !out) return false;
+    if(t->kind==EVIST_TXN_WRITE_BOOST)evist_ctrl_txn_tick(t,now);
     frame_clear(out);
+    if (t->kind == EVIST_TXN_TORQUE_ZERO) return false;
     if (t->step == EVIST_TXN_STEP_SEND_WRITE) return send_write(t, now, out);
     if (t->step == EVIST_TXN_STEP_SEND_READ) return send_read(t, now, out);
     return false;
@@ -358,6 +453,52 @@ void evist_ctrl_txn_on_frame(evist_ctrl_txn_t *t, const bafang_can_frame_t *f, u
     bafang_can_id_t id = bafang_can_id_decode(f->id);
     if (!from_controller_to_us(&id)) return;
 
+    if (t->kind == EVIST_TXN_READ_BOOST || t->kind == EVIST_TXN_WRITE_BOOST) {
+        if (id.dst!=BAFANG_NODE_HMI || id.cmd!=0x60u || id.sub!=0x38u ||
+            (t->step!=EVIST_TXN_STEP_WAIT_READ && t->step!=EVIST_TXN_STEP_WAIT_ACK)) return;
+        if (id.type==BAFANG_CAN_OP_ERROR_ACK) { finish(t,EVIST_TXN_NACK); return; }
+        if (id.type!=BAFANG_CAN_OP_NORMAL_ACK) return;
+        if (t->step==EVIST_TXN_STEP_WAIT_ACK) {
+            /* The controller acknowledges with the new values. Other values are a late reply to an
+             * earlier read of the same register, not the acknowledgement. */
+            if (f->dlc==8u && !same_bytes(t->expected+1,f->data+1,4u)) return;
+            t->ack_seen=true; t->ack_count++; t->final_ack_seen=true;
+            t->step=EVIST_TXN_STEP_SEND_READ; t->due_ms=now+ASSIST_TX_TIMEOUT_MS;
+            return;
+        }
+        boost_settings_t settings;
+        if (!boost_decode(f->data,f->dlc,&settings)) { finish(t,EVIST_TXN_REJECTED); return; }
+        if (t->kind==EVIST_TXN_WRITE_BOOST && !t->write_attempts) {
+            settings.flags=(uint8_t)((settings.flags & ~3u) | t->boost_flags);
+            settings.seconds=t->boost_seconds; boost_encode(&settings,t->expected);
+            t->step=EVIST_TXN_STEP_SEND_WRITE; t->due_ms=now+ASSIST_TX_TIMEOUT_MS;
+        } else {
+            copy_bytes(t->readback,f->data,8u);
+            finish(t,t->kind==EVIST_TXN_WRITE_BOOST && !same_bytes(t->expected+1,f->data+1,4u) ?
+                     EVIST_TXN_MISMATCH : EVIST_TXN_OK);
+        }
+        return;
+    }
+    if (t->kind == EVIST_TXN_TORQUE_ZERO) {
+        /* Only an answer that starts after our own question counts. */
+        if (t->step == EVIST_TXN_STEP_WAIT_READ && id.src == BAFANG_NODE_CONTROLLER &&
+            id.dst == BAFANG_NODE_HMI && id.type == BAFANG_CAN_OP_MULTIFRAME_START &&
+            id.cmd == 0x60u && id.sub == 1u) t->block_start_seen = true;
+        if (t->step == EVIST_TXN_STEP_WAIT_ACK && id.dst == BAFANG_NODE_BESST &&
+            id.cmd == 0x61u && id.sub == 1u) {
+            if (id.type == BAFANG_CAN_OP_NORMAL_ACK && f->dlc == 0u) finish(t, EVIST_TXN_OK);
+            else if (id.type == BAFANG_CAN_OP_ERROR_ACK) finish(t, EVIST_TXN_REJECTED);
+        }
+        return;
+    }
+    if (t->kind == EVIST_TXN_CAL_START) {
+        if (t->step == EVIST_TXN_STEP_WAIT_ACK && id.dst == t->cal_requester &&
+            id.cmd == 0x62u && id.sub == 0x00u) {
+            if (id.type == BAFANG_CAN_OP_NORMAL_ACK && f->dlc == 0u) finish(t, EVIST_TXN_OK);
+            else if (id.type == BAFANG_CAN_OP_ERROR_ACK) finish(t, EVIST_TXN_REJECTED);
+        }
+        return;
+    }
     if (is_start_angle(t)) {
         if (t->step == EVIST_TXN_STEP_WAIT_READ && id.dst == BAFANG_NODE_HMI &&
             id.cmd == 0x62u && id.sub == 0xD9u) {
@@ -439,6 +580,13 @@ void evist_ctrl_txn_on_frame(evist_ctrl_txn_t *t, const bafang_can_frame_t *f, u
 
 void evist_ctrl_txn_on_service(evist_ctrl_txn_t *t, const bafang_service_message_t *m, uint32_t now) {
     if (!evist_ctrl_txn_busy(t) || !m || is_wheel(t) || t->step != EVIST_TXN_STEP_WAIT_READ) return;
+    if (t->kind == EVIST_TXN_TORQUE_ZERO) {
+        if (window_closed(t, now) || !t->block_start_seen || m->error || m->src != BAFANG_NODE_CONTROLLER ||
+            m->dst != BAFANG_NODE_HMI || m->cmd != 0x60u || m->sub != 1u || m->len < 3u) return;
+        if (m->data[0] == 'e' && m->data[1] == 'V' && m->data[2] == 'D') { finish(t, EVIST_TXN_MISMATCH); return; }
+        t->step = EVIST_TXN_STEP_SEND_WRITE; t->due_ms = now + TORQUE_ZERO_AFTER_ID_MS;
+        return;
+    }
     if (t->kind == EVIST_TXN_DISCOVER_ACCEL) {
         if (t->block_start_seen && !window_closed(t, now) && !m->error &&
             m->src == BAFANG_NODE_CONTROLLER && m->dst == BAFANG_NODE_HMI &&
@@ -449,15 +597,39 @@ void evist_ctrl_txn_on_service(evist_ctrl_txn_t *t, const bafang_service_message
     if (m->error || m->src != BAFANG_NODE_CONTROLLER || m->cmd != 0x60u || m->sub != read_sub(t)) return;
     if (m->dst != BAFANG_NODE_HMI && m->dst != BAFANG_NODE_BESST) return;
     if (is_app_write(t) && m->dst != BAFANG_NODE_HMI) return;
-    if (m->len != EVIST_ASSIST_BLOCK_LEN) return;
+    if (t->kind == EVIST_TXN_CAL_REPORT) {
+        if (m->dst != BAFANG_NODE_HMI || m->len != 40u ||
+            m->data[0] != 'H' || m->data[1] != 'C' || m->data[2] != 3u) return;
+    } else if (m->len != EVIST_ASSIST_BLOCK_LEN) return;
     complete_read(t, m->data);
 }
 
 void evist_ctrl_txn_tick(evist_ctrl_txn_t *t, uint32_t now) {
     if (!evist_ctrl_txn_busy(t)) return;
+    if (t->kind==EVIST_TXN_WRITE_BOOST) {
+        if (expired(now,t->due_ms)) {
+            if (t->step==EVIST_TXN_STEP_SEND_READ || t->step==EVIST_TXN_STEP_SEND_WRITE) finish(t,EVIST_TXN_TX_TIMEOUT);
+            else if (t->step==EVIST_TXN_STEP_WAIT_ACK) finish(t,EVIST_TXN_NO_ACK);
+            else if (t->step==EVIST_TXN_STEP_WAIT_READ) finish(t,EVIST_TXN_NO_READBACK);
+        }
+        return;
+    }
+    if (t->kind == EVIST_TXN_TORQUE_ZERO && t->step == EVIST_TXN_STEP_WAIT_READ) {
+        /* No answer: ask once more, then give up without writing anything. */
+        if (expired(now, t->due_ms)) {
+            if (t->read_attempts < 2u) { t->step = EVIST_TXN_STEP_SEND_READ; t->due_ms = now; }
+            else finish(t, EVIST_TXN_NO_READBACK);
+        }
+        return;
+    }
     switch (t->step) {
     case EVIST_TXN_STEP_SEND_WRITE:
-        if (is_block_write(t) && expired(now, t->due_ms)) finish(t, EVIST_TXN_TX_TIMEOUT);
+        if ((is_block_write(t) || t->kind == EVIST_TXN_CAL_START || t->kind == EVIST_TXN_TORQUE_ZERO) && expired(now, t->due_ms)) finish(t, EVIST_TXN_TX_TIMEOUT);
+        if (is_wheel(t) && expired(now, t->due_ms + TX_WAIT_MS)) finish(t, EVIST_TXN_TX_TIMEOUT);
+        break;
+    case EVIST_TXN_STEP_SEND_READ:
+        /* due_ms is the moment this step became due, whichever step came before. */
+        if (expired(now, t->due_ms + TX_WAIT_MS)) finish(t, EVIST_TXN_TX_TIMEOUT);
         break;
     case EVIST_TXN_STEP_WAIT_ACK:
         if (t->ack_seen) {
@@ -524,6 +696,7 @@ const char *evist_txn_result_text(evist_txn_result_t result) {
     case EVIST_TXN_MISMATCH:     return "VERIFY MISMATCH";
     case EVIST_TXN_NACK:        return "CONTROLLER NACK";
     case EVIST_TXN_REJECTED:    return "CONTROLLER REJECTED";
+    case EVIST_TXN_NOT_SENT:    return "NOT SENT";
     default:                     return "UNKNOWN";
     }
 }

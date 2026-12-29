@@ -356,6 +356,7 @@ void dpc245_ble_app_capture_adv_result(dpc245_ble_app_t *b, evist_txn_kind_t kin
         b->per_level = result == EVIST_TXN_OK;
     } else if (result == EVIST_TXN_OK &&
              (kind == EVIST_TXN_READ_ASSIST || kind == EVIST_TXN_WRITE_ASSIST ||
+              kind == EVIST_TXN_WRITE_APP_P1 ||
               kind == EVIST_TXN_READ_ACCEL_P0 || kind == EVIST_TXN_READ_ACCEL_P2 ||
               kind == EVIST_TXN_WRITE_APP_P0 || kind == EVIST_TXN_WRITE_APP_P2))
         cache_block(b, kind, data);
@@ -563,6 +564,10 @@ bool dpc245_ble_app_handle(dpc245_ble_app_t *b,
 
     bool handled = false;
     dpc245_ble_reject_t reject = DPC245_BLE_REJECT_UNSUPPORTED;
+    if (request->operation != 0x01u && dpc245_app_motor_write_locked(app)) {
+        reject = DPC245_BLE_REJECT_BUSY;
+        goto rejected;
+    }
     switch (request->command_id) {
     case 0x10u:
         handled = handle_10(b, request, app, result);
@@ -654,6 +659,7 @@ bool dpc245_ble_app_handle(dpc245_ble_app_t *b,
         break;
     }
 
+rejected:
     result->handled = handled;
     if (handled) ++b->handled_frames;
     else {

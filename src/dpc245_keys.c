@@ -41,13 +41,18 @@ static uint32_t elapsed(uint32_t now, uint32_t then) {
     return (uint32_t)(now - then);
 }
 
-static uint32_t released_event(uint8_t code, uint32_t held_ms, bool suppress_short) {
-    if (suppress_short || held_ms < DPC245_KEY_SHORT_MIN_MS || held_ms >= DPC245_KEY_HOLD_MS)
+static uint32_t released_event(uint8_t code, uint32_t held_ms, bool suppress_short, bool up_split) {
+    if (suppress_short || held_ms < DPC245_KEY_SHORT_MIN_MS ||
+        held_ms >= (up_split ? DPC245_KEY_UP_HOLD_MS : DPC245_KEY_HOLD_MS))
         return 0u;
     if (code == 1u) return DPC245_KEY_EVENT_DOWN_SHORT;
-    if (code == 2u) return DPC245_KEY_EVENT_UP_SHORT;
+    if (code == 2u) return up_split && held_ms >= DPC245_KEY_UP_MID_MS ? DPC245_KEY_EVENT_UP_MID : DPC245_KEY_EVENT_UP_SHORT;
     if (code == 4u) return DPC245_KEY_EVENT_POWER_SHORT;
     return 0u;
+}
+
+void dpc245_keys_set_up_split(dpc245_keys_t *k, bool enabled) {
+    if (k) k->up_split = enabled;
 }
 
 void dpc245_keys_init(dpc245_keys_t *k, uint8_t raw, uint32_t now_ms) {
@@ -61,9 +66,14 @@ void dpc245_keys_init(dpc245_keys_t *k, uint8_t raw, uint32_t now_ms) {
     k->chord_started_ms = now_ms;
     k->repeat_deadline_ms = now_ms + 400u;
     k->hold_sent = false;
+    k->mid_sent = false;
     k->repeat_fast = false;
     k->chord_sent = false;
-    k->suppress_short = false;
+    /* UP held while the display starts was not pressed for this display: ignore it until it is
+     * released, otherwise it runs with the timing of a profile not selected yet. */
+    k->suppress_short = k->hold_sent = k->active_code == 2u;
+    k->up_split = false;
+    k->up_split_active = false;
 }
 
 uint32_t dpc245_keys_update(dpc245_keys_t *k, uint8_t raw, uint32_t now_ms) {
@@ -88,14 +98,19 @@ uint32_t dpc245_keys_update(dpc245_keys_t *k, uint8_t raw, uint32_t now_ms) {
     if (new_code != old_code) {
         if (old_code != 0u) {
             const uint32_t held_ms = elapsed(now_ms, k->pressed_ms);
-            ev |= released_event(old_code, held_ms, k->suppress_short || k->hold_sent);
+            ev |= released_event(old_code, held_ms, k->suppress_short || k->hold_sent, k->up_split_active);
+            /* A release being debounced must not trigger the UP hold early. */
+            if (k->up_split_active && held_ms >= DPC245_KEY_UP_HOLD_MS &&
+                !k->hold_sent && !k->suppress_short) ev |= DPC245_KEY_EVENT_UP_HOLD;
             if (old_code == 1u) ev |= DPC245_KEY_EVENT_DOWN_RELEASE;
         }
 
         k->active_code = new_code;
+        k->up_split_active = new_code == 2u && k->up_split;
         k->pressed_ms = now_ms;
         k->repeat_deadline_ms = now_ms + 400u;
         k->hold_sent = false;
+        k->mid_sent = false;
         k->repeat_fast = false;
         k->suppress_short = false;
 
@@ -117,8 +132,14 @@ uint32_t dpc245_keys_update(dpc245_keys_t *k, uint8_t raw, uint32_t now_ms) {
         k->suppress_short = true;
     }
 
+    if (k->up_split_active && !k->mid_sent && !k->suppress_short && k->candidate_raw == k->sampled_raw &&
+        elapsed(now_ms, k->pressed_ms) >= DPC245_KEY_UP_MID_MS) {
+        ev |= DPC245_KEY_EVENT_UP_MID_REACHED;
+        k->mid_sent = true;
+    }
     if (k->active_code != 0u && !k->hold_sent &&
-        elapsed(now_ms, k->pressed_ms) >= DPC245_KEY_HOLD_MS) {
+        (!k->up_split_active || k->candidate_raw == k->sampled_raw) &&
+        elapsed(now_ms, k->pressed_ms) >= (k->up_split_active ? DPC245_KEY_UP_HOLD_MS : DPC245_KEY_HOLD_MS)) {
         if (k->active_code == 2u) ev |= DPC245_KEY_EVENT_UP_HOLD;
         else if (k->active_code == 1u) ev |= DPC245_KEY_EVENT_DOWN_HOLD;
         else if (k->active_code == 8u) ev |= DPC245_KEY_EVENT_POWER_DOWN_HOLD;

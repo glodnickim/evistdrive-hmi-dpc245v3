@@ -99,11 +99,13 @@ static void test_assist_profile(void) {
     check(!evist_assist_write_allowed(b, EVIST_PROFILE_FAKE_TAXI), "out-of-range 0x6011 block cannot be written");
     block_fixture(b);
     check(evist_assist_write_allowed(b, EVIST_PROFILE_BAFANG), "valid rising table allowed");
+    check(evist_assist_write_allowed(b, EVIST_PROFILE_EVISTDRIVE), "EVISTDRIVE rising SPEED table allowed");
 
     /* In-range, checksummed, descending slots 0/1. */
     b[EVIST_ASSIST_POWER_OFF] = 100u; b[EVIST_ASSIST_POWER_OFF + 1u] = 0u; b[63] = evist_assist_checksum(b);
     check(!evist_assist_write_allowed(b, EVIST_PROFILE_BAFANG), "BAFANG descending POWER column rejected at write boundary");
     check(evist_assist_write_allowed(b, EVIST_PROFILE_FAKE_TAXI), "FAKE TAXI keeps free order");
+    check(!evist_assist_write_allowed(b, EVIST_PROFILE_EVISTDRIVE), "EVISTDRIVE uses BAFANG order validation");
     block_fixture(b);
     b[EVIST_ASSIST_SPEED_OFF + 8u] = 0u; b[63] = evist_assist_checksum(b);
     check(!evist_assist_write_allowed(b, EVIST_PROFILE_BAFANG), "BAFANG descending hidden SPEED slot rejected");
@@ -603,6 +605,21 @@ static void test_preferences(void) {
         evist_ride_cfg_t ride = evist_ride_defaults();
         check(ride.offroad_x100 == 4000u && ride.legal_x100 == 2500u && evist_ride_cfg_valid(&ride),
               "RIDE defaults: OFFROAD 40.0, LEGAL 25.0 km/h");
+    }
+    /* Old profile records and both save implementations round-trip all profiles. */
+    for(unsigned profile=0;profile<3u;profile++) {
+        mem_reset(true);
+        put_code(EVIST_PREF_SET_BASE, (uint8_t)(profile%2u));
+        check(evist_preferences_load(&io,&p1) && p1.firmware_profile==(evist_firmware_profile_t)(profile%2u), "earlier profile record unchanged");
+        p2=p1;p2.firmware_profile=(evist_firmware_profile_t)profile;
+        check(evist_preferences_save(&io,&p1,&p2)==EVIST_PREF_SAVE_OK,"profile sync save");
+        check(evist_preferences_load(&io,&p1) && same_prefs(&p1,&p2),"profile sync reload");
+        evist_pref_store_t store; evist_pref_store_init(&store,&io,&p1);
+        p2.firmware_profile=EVIST_PROFILE_EVISTDRIVE;
+        check(evist_pref_store_save(&store,&io,&p2)==EVIST_PREF_SAVE_OK,"profile async save");
+        check(evist_preferences_load(&io,&p1) && same_prefs(&p1,&p2),"profile async reload");
+        p2.firmware_profile=EVIST_PROFILE_BAFANG;
+        check(evist_pref_store_save(&store,&io,&p2)==EVIST_PREF_SAVE_OK,"profile revert");
     }
     unsigned free_codes = 0u;
     for (unsigned code = 0u; code < 256u; ++code) {

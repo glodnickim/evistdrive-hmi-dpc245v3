@@ -9,6 +9,9 @@
 #define PREF_OLD_END    0x00200000u
 #define PREF_XOR_PAIR   0x5Au
 #define PREF_XOR_SET    0xC7u
+/* 00/C6 extends the full earlier code space: profile EVISTDRIVE.
+ * 00/C7 and 01/C6 remain BAFANG and FAKE TAXI. Internal 0x100 is
+ * only a write-plan token, never a new on-flash record size. */
 #define PREF_GRAPH_V1_BASE 0x40u
 #define PREF_GRAPH_V2_BASE 0x80u
 #define PREF_TEMP_STEP  0x40u
@@ -43,7 +46,7 @@ bool evist_preferences_validate(const evist_preferences_t *p) {
     if (p->temp_view > EVIST_TEMP_2) return false;
     if ((p->motor_temp_limit_c && (p->motor_temp_limit_c < 40u || p->motor_temp_limit_c > 150u)) ||
         (p->ctrl_temp_limit_c && (p->ctrl_temp_limit_c < 40u || p->ctrl_temp_limit_c > 150u))) return false;
-    if (p->firmware_profile > EVIST_PROFILE_FAKE_TAXI) return false;
+    if ((unsigned)p->firmware_profile > EVIST_PROFILE_EVISTDRIVE) return false;
     if (p->graph_scale_w < 250u || p->graph_scale_w > 3000u || (p->graph_scale_w % 25u) != 0u) return false;
     if ((p->battery_mask & (uint8_t)~EVIST_BATTERY_ALL) != 0u) return false;
     if (p->light_mode > EVIST_PREF_LIGHT_MANUAL || p->light_gain < 1u || p->light_gain > 9u) return false;
@@ -121,9 +124,9 @@ static uint8_t hold_from_code(uint8_t c){
 static uint8_t hold_code(uint8_t v){return v<=3u?(uint8_t)(0x4Du+v-1u):(uint8_t)(0xF9u+v-4u);}
 
 /* The code a save writes for `slot`; equal values always give equal codes. */
-static uint8_t setting_code(const evist_preferences_t *p, unsigned slot) {
+static uint16_t setting_code(const evist_preferences_t *p, unsigned slot) {
     switch (slot) {
-    case SLOT_PROFILE:    return (uint8_t)p->firmware_profile;
+    case SLOT_PROFILE:    return p->firmware_profile == EVIST_PROFILE_EVISTDRIVE ? 0x100u : (uint16_t)p->firmware_profile;
     case SLOT_BATTERY:    return (uint8_t)(0x50u + (p->battery_mask & (uint8_t)~EVIST_BATTERY_BAR));
     case SLOT_LIGHT_MODE: return (uint8_t)(0x02u + (uint8_t)p->light_mode);
     case SLOT_GAIN:       return (uint8_t)(0x05u + p->light_gain - 1u);
@@ -170,7 +173,8 @@ static bool scan_log(const dpc245_persist_io_t *io, uint32_t begin, uint32_t end
         a -= n;
         if (!io->read(io->ctx, a, b, n)) return false;
         for (uint32_t i = n; i >= 2u; i -= 2u) {
-            if (!valid_record(b[i - 2u], b[i - 1u], PREF_XOR_SET)) continue;
+            bool extended = b[i - 2u] == 0u && b[i - 1u] == 0xC6u;
+            if (!extended && !valid_record(b[i - 2u], b[i - 1u], PREF_XOR_SET)) continue;
             if (begin == PREF_SET_BASE && b[i - 2u] == PREF_TEMP_STEP) {
                 img->temp_state = (uint8_t)((img->temp_state + 1u) & 7u);
                 continue;
@@ -178,7 +182,7 @@ static bool scan_log(const dpc245_persist_io_t *io, uint32_t begin, uint32_t end
             int s = evist_pref_setting_slot_of_code(b[i - 2u]);
             if (s < 0 || (img->found & (1u << s)) != 0u) continue;
             img->found |= 1u << s;
-            img->code[s] = b[i - 2u];
+            img->code[s] = extended ? 2u : b[i - 2u];
         }
     }
     return true;
@@ -351,7 +355,7 @@ static uint8_t temp_state(const evist_preferences_t *p) {
 }
 
 static size_t plan_codes(const evist_preferences_t *before, uint16_t before_panels, uint8_t prior_temp,
-                         const evist_preferences_t *after, uint8_t codes[EVIST_PREF_MAX_CODES]) {
+                         const evist_preferences_t *after, uint16_t codes[EVIST_PREF_MAX_CODES]) {
     size_t n = 0u;
     for (unsigned s = 0u; s < SLOT_PANEL0; ++s)
         if (!before || setting_code(before, s) != setting_code(after, s)) codes[n++] = setting_code(after, s);
@@ -372,7 +376,7 @@ static bool pair_differs(const evist_preferences_t *before, const evist_preferen
  * both ends are searched again: they must sit right after the new records,
  * so a load sees them as the newest. */
 static evist_pref_save_result_t append_records(const dpc245_persist_io_t *io, evist_pref_image_t *img,
-                                               const uint8_t *codes, size_t n,
+                                               const uint16_t *codes, size_t n,
                                                bool write_pair, const evist_preferences_t *after) {
     uint8_t r[2];
     uint32_t end;
@@ -384,13 +388,13 @@ static evist_pref_save_result_t append_records(const dpc245_persist_io_t *io, ev
         img->header = true;
     }
     for (size_t i = 0u; i < n; ++i) {
-        r[0] = codes[i]; r[1] = (uint8_t)(codes[i] ^ PREF_XOR_SET);
+        r[0] = (uint8_t)codes[i]; r[1] = codes[i] == 0x100u ? 0xC6u : (uint8_t)(codes[i] ^ PREF_XOR_SET);
         if (!write_verified(io, img->set_end, r, 2u)) return EVIST_PREF_SAVE_WRITE_FAILED;
         if (codes[i] == PREF_TEMP_STEP) img->temp_state = (uint8_t)((img->temp_state + 1u) & 7u);
         else {
-            int s = evist_pref_setting_slot_of_code(codes[i]);
+            int s = evist_pref_setting_slot_of_code((uint8_t)codes[i]);
             img->found |= 1u << s;
-            img->code[s] = codes[i];
+            img->code[s] = codes[i] == 0x100u ? 2u : (uint8_t)codes[i];
         }
         img->set_end += 2u;
     }
@@ -425,7 +429,7 @@ static evist_pref_save_result_t verify_full(const dpc245_persist_io_t *io, const
 }
 
 evist_pref_save_result_t evist_preferences_save(const dpc245_persist_io_t *io,const evist_preferences_t *before,const evist_preferences_t *after){
-    uint8_t codes[EVIST_PREF_MAX_CODES];
+    uint16_t codes[EVIST_PREF_MAX_CODES];
     if(!after||!evist_preferences_validate(after))return EVIST_PREF_SAVE_INVALID;
     if(!io||!io->read||!io->write)return EVIST_PREF_SAVE_NO_MEMORY;
     uint8_t prior_temp = before ? temp_state(before) : 0u;
@@ -493,7 +497,8 @@ static bool store_scan_chunk(evist_pref_store_t *s, const dpc245_persist_io_t *i
     s->scan_addr -= n;
     if (!io->read(io->ctx, s->scan_addr, b, n)) return false;
     for (uint32_t i = n; i >= 2u; i -= 2u) {
-        if (!valid_record(b[i - 2u], b[i - 1u], PREF_XOR_SET)) continue;
+        bool extended = b[i - 2u] == 0u && b[i - 1u] == 0xC6u;
+        if (!extended && !valid_record(b[i - 2u], b[i - 1u], PREF_XOR_SET)) continue;
         if (begin == PREF_SET_BASE && b[i - 2u] == PREF_TEMP_STEP) {
             s->image.temp_state = (uint8_t)((s->image.temp_state + 1u) & 7u);
             continue;
@@ -501,7 +506,7 @@ static bool store_scan_chunk(evist_pref_store_t *s, const dpc245_persist_io_t *i
         int slot = evist_pref_setting_slot_of_code(b[i - 2u]);
         if (slot < 0 || (s->image.found & (1u << slot)) != 0u) continue;
         s->image.found |= 1u << slot;
-        s->image.code[slot] = b[i - 2u];
+        s->image.code[slot] = extended ? 2u : b[i - 2u];
     }
     return true;
 }
@@ -614,13 +619,14 @@ evist_pref_save_result_t evist_pref_store_save_step(evist_pref_store_t *s, const
             s->state = s->code_count != 0u ? STORE_VERIFY_SET : STORE_WRITE_PAIR;
             break;
         }
-        uint8_t r[2] = {s->codes[s->code_pos], (uint8_t)(s->codes[s->code_pos] ^ PREF_XOR_SET)};
+        uint16_t code = s->codes[s->code_pos];
+        uint8_t r[2] = {(uint8_t)code, code == 0x100u ? 0xC6u : (uint8_t)(code ^ PREF_XOR_SET)};
         int slot = r[0] == PREF_TEMP_STEP ? -1 : evist_pref_setting_slot_of_code(r[0]);
         if (slot < 0 && r[0] != PREF_TEMP_STEP) return store_finish(s, EVIST_PREF_SAVE_INVALID);
         s->known = false;
         if (!write_verified(io, s->image.set_end, r, sizeof(r))) return store_finish(s, EVIST_PREF_SAVE_WRITE_FAILED);
         if (r[0] == PREF_TEMP_STEP) s->image.temp_state = (uint8_t)((s->image.temp_state + 1u) & 7u);
-        else { s->image.found |= 1u << slot; s->image.code[slot] = r[0]; }
+        else { s->image.found |= 1u << slot; s->image.code[slot] = code == 0x100u ? 2u : r[0]; }
         s->image.set_end += 2u;
         ++s->code_pos;
         break;

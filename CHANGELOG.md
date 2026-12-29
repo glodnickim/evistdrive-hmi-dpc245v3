@@ -1,5 +1,67 @@
 # Changelog
 
+## 10.39
+
+- On mode B, Boost now starts and ends only with the same 2-second `UP` hold as on every other mode. A short `UP` on B does nothing; before, it switched Boost on by accident while riding.
+- A position calibration START still waiting to be sent is withdrawn at once when the wheel or crank moves, Walk is on or the motor data is old. Before, it could still leave for up to 0.2 s.
+- Torque-sensor zero first asks the motor what it is. An EVistDrive motor takes the same command as a reset of all its settings, so the display sends nothing to it and shows `NOT FOR THIS MOTOR`, whatever `PROFILE` is selected. No answer also means nothing is sent.
+- Error Code page: a gap between `CTRL` / `SENS` / `BATT` and the code.
+- The torque-sensor zero page now reads `BAFANG OR FT MOTOR ONLY`.
+
+## 10.38
+
+- Show both digits of each CAN status byte in Error Code history and live fields, including leading zeroes.
+
+## 10.37
+
+- `EVISTDRIVE`: the calibration ends with a clear result: green `OK`, red `FAULT` with the reason in words, or yellow `CANCELLED`. The screen closes by itself (5 s, a fault 15 s) and returns to the ride screen; `POWER` closes it at once. While it runs, `STEP 1 OF 3` shows the progress. Other motor types keep the previous screen.
+- A small screen change, such as the yellow Boost colour or the digits, is sent to the panel when the whole frame is ready and appears at once instead of strip by strip. A large change, such as opening a menu, is still drawn in parts. Only changed 16 x 10 pixel tiles are sent, as before.
+- The mode stays yellow from the Boost gesture until the motor answers; before, the colour went back for a moment.
+
+## 10.36
+
+- Calibration no longer shows NO MOTOR DATA while the motor is sending normally. Cadence arrives only every 2 seconds, so its age limit is now 3 seconds (speed keeps 1 second); before, the 2-second UP hold was reset over and over. The torque-sensor zero uses the same check.
+- The motor type (`PROFILE`) survives a display update; other options still return to defaults. Before, EVISTDRIVE silently became BAFANG, which hid BOOST and BIKE SETUP.
+- A Boost gesture waits until the motor can accept it (0.6 s of unchanged level and light really sent) instead of being lost. The 0.5 s guard against a short UP too many when stepping up to B stays. A second press before the motor has taken the first is ignored; a light change repeats the request; a request expires 2.5 s after the press.
+- Writes that no motor acknowledged are withdrawn from the CAN mailbox after 200 ms, torque zero also at once when the bike moves. They can no longer be applied late, after SAVE FAILED.
+- A frame that cannot be sent ends the operation after 2 s, so SAVING cannot stay forever.
+- After the motor restarts, its stored-data state is read again. Rejected position-sensor data also raise SETUP NEEDED, with a direct way to the calibration. A calibration running while the display restarts is taken over; any key stops it.
+- A cancelled calibration countdown names its real reason. UP held while the display starts is ignored until released.
+
+## 10.35
+
+- EVISTDRIVE profile only: UP held for 2–5 seconds requests timed BOOST and the light toggles at 5 seconds. Compatible controllers are detected automatically.
+- BAFANG and FAKE TAXI profiles keep the 10.34 button timing (light at 4 seconds) and show no BOOST option.
+- All four themes show remaining Boost seconds, the release cue and refusal reason; Walk takes priority and the final three seconds blink.
+- BIKE → BOOST offers ENABLE, TIME (10–60 seconds) and MODES. SAVE reads fresh settings, preserves controller strength/current/autoboost and verifies the write before accepting it.
+- Host tests and simulator previews cover transactions, menu visibility and strip rendering on DPC245 V2/V3. Physical CAN and motor validation remains required.
+
+## 10.34
+
+- Clarify calibration confirmation with the UP button, hold progress, and specific safety interlock reasons.
+
+## 10.33
+
+- Bike setup: added the 11S battery preset. Battery values are shown as a list.
+
+## 10.32
+
+- Safety fixes: lost calibration START ACK keeps NO REPLY / PRESS ANY KEY TO STOP active without retrying START. STOP holds the new assist level until a fresh inactive EVISTDRIVE report or 2 s of fresh zero speed/cadence on BAFANG/FAKE TAXI. After 5 s without confirmation, STOP NOT CONFIRMED / SWITCH OFF BIKE stays visible while STOP continues.
+- Pending START has a 200 ms mailbox lifetime and bxCAN ABRQ cancellation. Only confirmed abort means START NOT SENT; an unresolved abort keeps the motor state unknown. BAFANG/FAKE TAXI use the service-tool source 5, five zero bytes and ACK to 5; EVISTDRIVE retains source 3 / DLC 0.
+- Battery SAVE reads P1 again immediately before merging the edited battery bytes and checksum. Other BLE/menu/ride motor writes are refused during the wizard save and calibration; pending requests are discarded with failure instead of replayed later.
+- Host regression tests execute the foreground transaction service and bxCAN against a register model, including CAN loss/return, abort/TX races, STOP confirmation, concurrent writes and negative mutation controls. Physical bus/motor validation remains required.
+
+- MOTOR CALIBRATION now opens POSITION SENSOR (existing Hall procedure) and TORQUE SENSOR. Torque zero is visible only for BAFANG / FAKE TAXI; EVISTDRIVE is blocked again at frame dispatch, including delayed transactions.
+- TORQUE ZERO requires FEET OFF PEDALS / NO LOAD / BAFANG OR FT MOTOR ONLY confirmation with POWER (DOWN exits), fresh zero speed/cadence and Walk off. Sends extended ID 0x05106101, DLC 0, no payload, from tool node 5 to motor 2; reports ACCEPTED / REJECTED / NO RESPONSE from the matching ACK, without retry.
+
+- PROFILE cycles BAFANG / FAKE TAXI / EVISTDRIVE (default BAFANG); all three values persist and existing 0/1 records retain their meaning. EVISTDRIVE uses BAFANG SPEED% and assist ordering, including phone writes.
+- SETUP stays available for every profile, with MOTOR CALIBRATION, ALL SETTINGS and BACK. BIKE SETUP, BATTERY SETUP, startup 0x6017 and SETUP NEEDED are exclusive to EVISTDRIVE. Changing profile exits the wizard and cancels running calibration.
+- BAFANG / FAKE TAXI calibration uses the 0x6200 acceptance response and waits for fresh zero speed/cadence for 2 s, with a 120 s timeout and button cancellation; it never requests 0x6017. EVISTDRIVE retains detailed calibration reports.
+- Bike wizard stages the existing WHEEL page and battery P1, then saves both with controller readback. Failed saves retain the edits for retry. Battery presets cover 36 V/10S, 48 V/13S and 52 V/14S; CUSTOM preserves existing voltage fields.
+- Calibration requires fresh stationary speed/cadence, Walk off, two warning screens, a continuous 2 s PLUS hold and a 3 s countdown. Any button cancels by sending an assist-level change; reports show stage, outcome and numeric motor reason.
+- A valid startup 0x6017 report with default settings shows SETUP NEEDED once per boot. Calibration uses display-source 0x6200 and version 3, 40-byte 0x6017 reports.
+- Host tests cover battery boundaries, wizard/save failures, timed warnings, interlocks, transaction freshness, menu integration and rendered setup screens. Hardware validation remains required.
+
 ## 10.31
 
 - **New display target: DPC245 V2.** The same firmware and features as on the V3 display (screen, keys, CAN, riding, settings persistence); the two differ only in low-level hardware handling. Core functions are verified on real V2 hardware. Settings persistence is enabled (the on-device SPI memory was confirmed identical to V3) but has not yet been re-confirmed to survive a full power cycle on this build. **BLE to the phone app is not yet tested on V2** — the product runs with phone BLE inactive by design; wired CAN flashing and operation work as on V3.

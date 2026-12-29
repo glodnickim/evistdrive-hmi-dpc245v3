@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "dpc245_tx.h"
+#include "boost.h"
 #include "dpc245_v3_profile.h"
 #include <stddef.h>
 
@@ -16,7 +17,7 @@ bool dpc245_build_periodic_frame(uint32_t can_id,
                                              app->assist_level,
                                              app->walk,
                                              light_on,
-                                             event_bits_v3,
+                                             (uint8_t)(event_bits_v3 | boost_pulse_bits()),
                                              status3_raw);
     }
 

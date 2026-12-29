@@ -27,7 +27,8 @@ typedef enum {
 
 typedef enum {
     EVIST_PROFILE_BAFANG = 0,
-    EVIST_PROFILE_FAKE_TAXI = 1
+    EVIST_PROFILE_FAKE_TAXI = 1,
+    EVIST_PROFILE_EVISTDRIVE = 2
 } evist_firmware_profile_t;
 
 typedef enum {
@@ -128,7 +129,7 @@ typedef struct {
     uint8_t state;
     uint32_t scan_addr;
     evist_preferences_t target;
-    uint8_t codes[EVIST_PREF_MAX_CODES];
+    uint16_t codes[EVIST_PREF_MAX_CODES];
     size_t code_count;
     size_t code_pos;
     bool write_pair;
