@@ -35,6 +35,7 @@ static const uint16_t mode_frame_colours[6] = {
 #define WHITE g_white
 /* Labels are white like values. */
 #define DIM   g_white
+#define LOCKED 0x8410u /* a value that cannot be changed now */
 #define MENU_SEL 0x07E0u  /* selected row (green), shared by all menus */
 
 /* Menu and info text at its real size: same arguments as the 5x7
@@ -854,7 +855,7 @@ static void draw_hmi_info(const dpc245_app_t *c,const dpc245_hwinfo_t *hw,uint8_
     title("HMI INFO");
     /* One value column (x 150) for every row, as value_u32 uses. */
     m_text(7,32,"MODEL",DIM,BLACK,1);m_text(150,32,EVIST_BOARD_ID_HW,WHITE,BLACK,1);
-    m_text(7,52,"APP",DIM,BLACK,1);m_text(150,52,"EVISTDRIVE " EVISTDRIVE_HMI_VERSION,WHITE,BLACK,1);
+    m_text(7,52,"EVISTDRIVE",DIM,BLACK,1);m_text(150,52,EVISTDRIVE_HMI_VERSION,WHITE,BLACK,1);
     value_u32(72,"FLASH",hw?hw->flash_kib:0u,"KIB");
     {   /* "0X" and the four hex digits as one value string. */
         uint32_t m=hw?hw->app_marker:0u;char b[8]={'0','X',0,0,0,0,0,0};
@@ -999,11 +1000,12 @@ static void draw_trip_reset(void){
 
 #ifdef UI_FONT1_TRACE
 void (*ui_dashboard_adv_row_trace)(int name_x1,int value_x0,int value_x1,int selected,int chars,const char *text)=0;
+unsigned ui_dashboard_adv_row_cuts=0u; /* values cut because they do not fit */
 #endif
 /* Value column x=150; it moves left to end at x<=274 (the selection bar ends at 276) and never
  * starts before the name. A value that still cannot fit is cut from the right. */
-static void adv_row(uint16_t y,const char *name,const char *value,bool selected,bool edit){
-    uint16_t bg=selected?(edit?0xFFE0u:MENU_SEL):BLACK;uint16_t fg=selected?BLACK:WHITE;
+static void adv_row_ink(uint16_t y,const char *name,const char *value,bool selected,bool edit,uint16_t ink){
+    uint16_t bg=selected?(edit?0xFFE0u:MENU_SEL):BLACK;uint16_t fg=selected?BLACK:ink;
     if(selected)dpc245_lcd_fill_rect(3u,(uint16_t)(y-2u),274u,18u,bg);
     m_text(8u,y,name,fg,bg,1u);
     if(value){
@@ -1013,6 +1015,9 @@ static void adv_row(uint16_t y,const char *name,const char *value,bool selected,
         while(value[n]&&n<sizeof b-1u){b[n]=value[n];n++;}
         b[n]=0;
         while(n>0u&&ui_font1_width(&ui_font1_menu,b)>avail)b[--n]=0;
+#ifdef UI_FONT1_TRACE
+        if(value[n])ui_dashboard_adv_row_cuts++;
+#endif
         if(n==0u)return;
         uint16_t vw=ui_font1_width(&ui_font1_menu,b);
         uint16_t vx=150u;
@@ -1024,6 +1029,9 @@ static void adv_row(uint16_t y,const char *name,const char *value,bool selected,
             ui_dashboard_adv_row_trace((int)min_vx-4,(int)vx,(int)vx+(int)vw,selected?1:0,(int)n,b);
 #endif
     }
+}
+static void adv_row(uint16_t y,const char *name,const char *value,bool selected,bool edit){
+    adv_row_ink(y,name,value,selected,edit,WHITE);
 }
 #ifdef UI_FONT1_TRACE
 void ui_dashboard_adv_row_probe(const char *name,const char *value,bool selected,bool edit){adv_row(40u,name,value,selected,edit);}
@@ -1409,6 +1417,13 @@ static void draw_advanced(const dpc245_app_t *c,const evist_can_router_t *r,uint
     adv_status_or_footer(a,a->edit?"UP/DN VALUE  POWER DONE":"UP/DN  POWER SELECT");
 }
 
+/* Value of BOOST EXTRA A, or the reason why it cannot be set. */
+static const char *setup_boost(const bike_setup_t *s,char val[16]){
+    if(s->boost_state==BIKE_BOOST_OLD_MOTOR)return "OLD FW";
+    if(s->boost_state==BIKE_BOOST_NO_REPLY)return "NO REPLY";
+    if(s->boost_state!=BIKE_BOOST_READY)return "--";
+    adv_ah(val,(uint16_t)(s->boost_extra*100u));return val;
+}
 static void draw_setup(const dpc245_app_t *c,uint32_t now) {
     const bike_setup_t *s=&c->setup;
     char v[16];
@@ -1423,17 +1438,21 @@ static void draw_setup(const dpc245_app_t *c,uint32_t now) {
     title(bike_setup_title(s->step));
     switch(s->step){
     case BIKE_BATTERY_TYPE:{
-        static const char *const types[]={"36 V / 10S","40 V / 11S","48 V / 13S","52 V / 14S","CUSTOM / KEEP VOLTAGES"};
-        static const char *const names[BIKE_BATTERY_ROWS]={"TYPE","CAPACITY AH","MAX CURRENT A","NEXT","BACK"};
-        for(uint8_t row=0u;row<BIKE_BATTERY_ROWS;++row){
-            char val[16]={0};const char *text="",*name=names[row];
+        static const char *const types[]={"36 V / 10S","40 V / 11S","43 V / 12S","48 V / 13S","52 V / 14S","CUSTOM / KEEP VOLTAGES"};
+        static const char *const names[BIKE_BATTERY_ROWS]={"TYPE","CAPACITY AH","MAX CURRENT A","BOOST EXTRA A","NEXT","BACK"};
+        uint8_t top=s->cursor>4u?(uint8_t)(s->cursor-4u):0u;
+        for(uint8_t row=top;row<top+5u&&row<BIKE_BATTERY_ROWS;++row){
+            char val[16]={0};const char *text="",*name=names[row];uint16_t ink=WHITE;
             if(row==BIKE_BATTERY_ROW_TYPE){
                 unsigned pi=(unsigned)s->preset;
                 if(pi>(unsigned)BIKE_BATTERY_CUSTOM)pi=(unsigned)BIKE_BATTERY_CUSTOM;
                 if(pi==(unsigned)BIKE_BATTERY_CUSTOM)name=types[pi];else text=types[pi];
             }else if(row==BIKE_BATTERY_ROW_CAPACITY){adv_ah(val,s->capacity_mah);text=val;}
             else if(row==BIKE_BATTERY_ROW_CURRENT){adv_u16(val,s->current_a);text=val;}
-            adv_row((uint16_t)(42u+row*22u),name,text,row==s->cursor,s->edit&&row==s->cursor);
+            else if(row==BIKE_BATTERY_ROW_BOOST){
+                text=setup_boost(s,val);if(s->boost_state!=BIKE_BOOST_READY)ink=LOCKED;
+            }
+            adv_row_ink((uint16_t)(42u+(row-top)*22u),name,text,row==s->cursor,s->edit&&row==s->cursor,ink);
         }
         setup_status_or_footer(s,s->edit?"UP/DN VALUE  POWER DONE":"UP/DN  POWER SELECT");
         return;
@@ -1441,26 +1460,27 @@ static void draw_setup(const dpc245_app_t *c,uint32_t now) {
     case BIKE_BATTERY_CAPACITY:adv_u16(v,s->capacity_mah);m_text(8,60,v,WHITE,BLACK,2);break;
     case BIKE_BATTERY_CURRENT:adv_u16(v,s->current_a);m_text(8,60,v,WHITE,BLACK,2);break;
     case BIKE_SUMMARY:{
-        static const uint8_t volts[]={36u,40u,48u,52u};
-        uint8_t values=s->battery_only?3u:5u,rows=(uint8_t)(values+2u);
+        static const uint8_t volts[]={36u,40u,43u,48u,52u};
+        uint8_t values=bike_setup_summary_values(s),rows=(uint8_t)(values+2u);
         uint8_t top=s->cursor>4u?(uint8_t)(s->cursor-4u):0u;
         if(rows>5u&&top+5u>rows)top=(uint8_t)(rows-5u);
         for(uint8_t row=0u;row<5u&&top+row<rows;++row){
-            uint8_t idx=(uint8_t)(top+row);char val[16]={0};const char *name="";const char *text="";
+            uint8_t idx=(uint8_t)(top+row);char val[16]={0};const char *name="";const char *text="";uint16_t ink=WHITE;
             if(idx==values){name="SAVE";}
             else if(idx==values+1u){name="BACK";}
             else if(idx==0u){
                 name="BATTERY V";
                 unsigned pi=(unsigned)s->preset;
                 uint16_t shown=pi==(unsigned)BIKE_BATTERY_CUSTOM?s->p1[0]:
-                    (pi<4u?volts[pi]:s->p1[0]);
+                    (pi<sizeof(volts)?volts[pi]:s->p1[0]);
                 adv_u16(val,shown);text=val;
             }
             else if(idx==1u){name="CAPACITY MAH";adv_u16(val,s->capacity_mah);text=val;}
             else if(idx==2u){name="CURRENT A";adv_u16(val,s->current_a);text=val;}
-            else if(idx==3u){name="WHEEL MM";adv_u16(val,c->advanced.wheel_circumference_mm);text=val;}
+            else if(idx==3u){name="BOOST EXTRA A";text=setup_boost(s,val);if(s->boost_state!=BIKE_BOOST_READY)ink=LOCKED;}
+            else if(idx==4u){name="WHEEL MM";adv_u16(val,c->advanced.wheel_circumference_mm);text=val;}
             else {name="LIMIT KM/H";adv_centi(val,c->advanced.wheel_speed_centi_kph);text=val;}
-            adv_row((uint16_t)(42u+row*22u),name,text,idx==s->cursor,false);
+            adv_row_ink((uint16_t)(42u+row*22u),name,text,idx==s->cursor,false,ink);
         }
         setup_status_or_footer(s,"UP/DN  POWER SELECT");
         return;

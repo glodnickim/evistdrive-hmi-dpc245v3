@@ -254,6 +254,7 @@ static void controller_config_service(evist_ctrl_txn_t *txn,dpc245_app_t *app,
      * leave after switching away from the only profile that supports it. */
     if(app->setup_txn_active && app->preferences.firmware_profile!=EVIST_PROFILE_EVISTDRIVE &&
        ((txn->kind==EVIST_TXN_CAL_REPORT && !app->setup.cancel_pending) || txn->kind==EVIST_TXN_READ_ASSIST ||
+        txn->kind==EVIST_TXN_READ_BOOST_EXTRA || txn->kind==EVIST_TXN_WRITE_BOOST_EXTRA ||
         txn->kind==EVIST_TXN_WRITE_APP_P1 || txn->kind==EVIST_TXN_WRITE_WHEEL)) {
         evist_ctrl_txn_init(txn);app->setup_txn_active=app->setup_boot_active=false;
         app->setup.active=BIKE_REQ_NONE;
@@ -291,9 +292,10 @@ static void controller_config_service(evist_ctrl_txn_t *txn,dpc245_app_t *app,
     if(evist_ctrl_txn_take_result(txn,&kind,&result,data)){
         if(kind==EVIST_TXN_WRITE_WHEEL || kind==EVIST_TXN_WRITE_ASSIST ||
            kind==EVIST_TXN_WRITE_APP_P1 || kind==EVIST_TXN_WRITE_APP_P0 ||
-           kind==EVIST_TXN_WRITE_APP_P2 || kind==EVIST_TXN_WRITE_BOOST){
+           kind==EVIST_TXN_WRITE_APP_P2 || kind==EVIST_TXN_WRITE_BOOST ||
+           kind==EVIST_TXN_WRITE_BOOST_EXTRA){
             app->last_write_seen=true;
-            app->last_write_command=kind==EVIST_TXN_WRITE_BOOST?0x6038u:kind==EVIST_TXN_WRITE_WHEEL?0x3203u:
+            app->last_write_command=kind==EVIST_TXN_WRITE_BOOST || kind==EVIST_TXN_WRITE_BOOST_EXTRA?0x6038u:kind==EVIST_TXN_WRITE_WHEEL?0x3203u:
                 kind==EVIST_TXN_WRITE_APP_P0?0x6010u:
                 kind==EVIST_TXN_WRITE_APP_P2?0x6012u:0x6011u;
             app->last_write_acks=txn->ack_count;
@@ -712,9 +714,9 @@ int main(void){
                      evist_ride_boot_due(&ride_boot,ride_controller_seen,now)){
                 /* A menu edit that changes no target leaves the check running;
                  * one that does requests an apply above, which replaces it. */
-                evist_ride_apply_begin(&ride_apply,app.ride_session==DPC245_RIDE_SESSION_OFFROAD?
+                evist_ride_apply_begin(&ride_apply,dpc245_app_motor_speed(&app,app.ride_session==DPC245_RIDE_SESSION_OFFROAD?
                     app.ride_cfg.offroad_x100:app.ride_session==DPC245_RIDE_SESSION_LEGAL?
-                    app.ride_cfg.legal_x100:evist_ride_target_x100(&app.ride_cfg));
+                    app.ride_cfg.legal_x100:evist_ride_target_x100(&app.ride_cfg)));
                 /* A repeated round keeps RIDE APPLY FAILED on screen until it succeeds. */
                 if(ride_boot.retries_left==EVIST_RIDE_BOOT_RETRIES)
                     app.ride_apply_result=EVIST_RIDE_APPLY_READ;

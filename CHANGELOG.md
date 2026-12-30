@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.40
+
+- `BATTERY SETUP` and `BIKE SETUP` save the battery type, capacity and current again. After every motor restart the display refused its own save (`SAVE FAILED - RETRY`) without sending anything, because the motor reports assist levels it does not use as 0. The motor was not at fault.
+- New battery type `43 V / 12S` (43 V nominal, 52 V maximum). After a read, `TYPE` shows the battery stored in the motor instead of `CUSTOM`.
+- New row `BOOST EXTRA A` next to `MAX CURRENT A`: 0-20 A that Boost may take above the normal limit, step 0.5 A. It needs EVistDrive motor firmware 0.801 or newer; with an older motor the row is grey and shows `OLD FW` or `NO REPLY`. `VERIFIED` appears only when the motor has stored the value; if a service tool talks to the motor just before the write, nothing is written; if it does so later in the save, the display asks to unplug it and save again.
+- `EVISTDRIVE`: the speed limit ends at 60 km/h, the most this motor accepts. With 60.5-70 km/h it refused the whole wheel setting, wheel size included.
+- `EVISTDRIVE`: saving the `ASSIST` page no longer reports an error when the motor fills in levels it does not use. Other motor types are unchanged.
+- `HMI INFO`: the version fits the line.
+
 ## 10.39
 
 - On mode B, Boost now starts and ends only with the same 2-second `UP` hold as on every other mode. A short `UP` on B does nothing; before, it switched Boost on by accident while riding.

@@ -92,6 +92,8 @@ static void test_battery_page_keys(void) {
     assert(dpc245_app_setup_start_txn(&c,&t,true,0));
     dpc245_app_setup_result(&c,EVIST_TXN_OK,p1,1);
     assert(c.setup.p1_valid && c.setup.capacity_mah==10000 && c.setup.current_a==15);
+    evist_ctrl_txn_init(&t);assert(dpc245_app_setup_start_txn(&c,&t,true,2) && t.kind==EVIST_TXN_READ_BOOST_EXTRA);
+    dpc245_app_setup_result(&c,EVIST_TXN_NACK,p1,3);assert(c.setup.boost_state==BIKE_BOOST_NO_REPLY);
     /* Cursor moves without changing values; POWER edit changes and leaves. */
     dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
     assert(c.setup.cursor==BIKE_BATTERY_ROW_CAPACITY && c.setup.capacity_mah==10000 && c.setup.current_a==15);
@@ -113,14 +115,13 @@ static void test_battery_page_keys(void) {
     dpc245_app_key(&c,DPC245_APP_KEY_POWER);assert(!c.setup.edit);
     assert_setup_repeats_ignored(&c);
     /* NEXT -> SUMMARY; SUMMARY BACK keeps the values. */
-    dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
-    dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
+    for(unsigned i=0;i<3;i++)dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
     assert(c.setup.cursor==BIKE_BATTERY_ROW_NEXT);
     dpc245_app_key(&c,DPC245_APP_KEY_POWER);
     assert(c.setup.step==BIKE_SUMMARY && c.setup.cursor==0);
     assert_setup_repeats_ignored(&c);
     dpc245_app_key(&c,DPC245_APP_KEY_UP);
-    assert(c.setup.cursor==4); /* BACK on a 3-value summary */
+    assert(c.setup.cursor==5); /* BACK on a 4-value summary */
     dpc245_app_key(&c,DPC245_APP_KEY_POWER);
     assert(c.setup.step==BIKE_BATTERY_TYPE && c.setup.cursor==0);
     assert(c.setup.preset==BIKE_BATTERY_36 && c.setup.capacity_mah==13900 && c.setup.current_a==15);
@@ -463,10 +464,10 @@ int main(void) {
     dpc245_app_key(&c,DPC245_APP_KEY_POWER);assert(!c.setup.edit && c.setup.preset==BIKE_BATTERY_40);
     dpc245_app_key(&c,DPC245_APP_KEY_UP);assert(c.setup.cursor==BIKE_BATTERY_ROW_BACK);
     dpc245_app_key(&c,DPC245_APP_KEY_DOWN);assert(c.setup.cursor==BIKE_BATTERY_ROW_TYPE);
-    for(unsigned i=0;i<3;i++)dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
+    for(unsigned i=0;i<4;i++)dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
     dpc245_app_key(&c,DPC245_APP_KEY_POWER);
     assert(c.setup.step==BIKE_SUMMARY && c.setup.cursor==0);
-    for(unsigned i=0;i<5;i++)dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
+    for(unsigned i=0;i<6;i++)dpc245_app_key(&c,DPC245_APP_KEY_DOWN);
     dpc245_app_key(&c,DPC245_APP_KEY_POWER);
     assert(c.setup.step==BIKE_SAVING && c.setup.request==BIKE_REQ_WRITE_WHEEL);
     evist_ctrl_txn_init(&t);assert(dpc245_app_setup_start_txn(&c,&t,true,8000));

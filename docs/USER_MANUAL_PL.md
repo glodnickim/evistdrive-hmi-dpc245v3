@@ -2,13 +2,13 @@
 
 ## Instrukcja użytkownika i opis całego menu
 
-**Oprogramowanie odniesienia:** EVistDrive HMI **10.39**.
+**Oprogramowanie odniesienia:** EVistDrive HMI **10.40**.
 
 **Język interfejsu:** angielski; w tej instrukcji zachowano dokładne nazwy opcji widoczne na ekranie.
 
 **Przeznaczenie:** użytkownik roweru z wyświetlaczem Bafang DPC245 V3 lub V2 i firmware EVistDrive HMI. Obsługa jest taka sama; na V2 połączenie z telefonem przez Bluetooth nie jest jeszcze obsługiwane.
 
-> **Ważne:** Funkcje 10.32–10.39 sprawdzono w testach na komputerze i symulatorze. Wersji 10.39 nie potwierdzono jeszcze na wyświetlaczu. Różne sterowniki mogą działać inaczej. Używaj `OFFROAD` zgodnie z prawem.
+> **Ważne:** Funkcje 10.32–10.40 sprawdzono w testach na komputerze i symulatorze. Wersji 10.40 nie potwierdzono jeszcze na wyświetlaczu. Różne sterowniki mogą działać inaczej. Używaj `OFFROAD` zgodnie z prawem.
 
 ## Co nowego od 10.31
 
@@ -355,7 +355,7 @@ Wybierz profil zgodny z rzeczywistym firmware silnika, następnie `SAVE`. Ustawi
 
 | Pozycja | Znaczenie | Zakres |
 |---|---|---|
-| `MAX SPEED` | Limit prędkości zapisany w kontrolerze | W `LEGAL` zablokowany do skonfigurowanego limitu LEGAL; w `OFFROAD` można edytować od limitu LEGAL do 70 km/h, co 0,5 km/h |
+| `MAX SPEED` | Limit prędkości zapisany w kontrolerze | W `LEGAL` zablokowany do skonfigurowanego limitu LEGAL; w `OFFROAD` można edytować od limitu LEGAL do 70 km/h (`EVISTDRIVE`: do 60 km/h), co 0,5 km/h |
 | `CIRC MM` | Obwód koła | 500–3000 mm, co 10 mm |
 | `DIAMETER` | Kategoria rozmiaru koła | `KEEP`, `20"`, `24"`, `26"`, `27.5"`, `28"`, `29"` |
 | `SAVE` | Zapisz cały zestaw do kontrolera | — |
@@ -374,7 +374,7 @@ Wybierz profil zgodny z rzeczywistym firmware silnika, następnie `SAVE`. Ustawi
 | `DEFAULT` | `LEGAL`, `OFFROAD` | Bazowy zapisany tryb konfiguracji |
 | `AFTER START` | `LAST`, `LEGAL`, `OFFROAD` | Tryb wybierany po ponownym uruchomieniu |
 | `LEGAL SPEED` | 15,0–32,0 km/h, krok 0,5 km/h | Konfigurowany limit prędkości dla `LEGAL` |
-| `OFFRD SPD` | Od ustawionego limitu `LEGAL SPEED` do 70,0 km/h, krok 0,5 km/h | Limit dla `OFFROAD` |
+| `OFFRD SPD` | Od ustawionego limitu `LEGAL SPEED` do 70,0 km/h (`EVISTDRIVE`: do 60,0 km/h), krok 0,5 km/h | Limit dla `OFFROAD` |
 | `SAVE` / `BACK` | — | Zapisz / anuluj zmiany |
 
 **Domyślnie:** `DEFAULT = LEGAL`, `AFTER START = LEGAL`, `LEGAL SPEED` = 25,0 km/h, `OFFRD SPD` = 40,0 km/h. `LAST` oznacza odtworzenie ostatniego trybu zapamiętanego w konfiguracji.
@@ -424,9 +424,11 @@ Otwórz `SETTING → SETUP`. `MOTOR CALIBRATION`, `ALL SETTINGS` i `BACK` są do
 
 ### BIKE SETUP i BATTERY SETUP
 
-`BIKE SETUP` prowadzi przez ustawienia koła, baterii, podsumowanie i kalibrację czujnika położenia. `BATTERY SETUP` zmienia tylko ustawienia baterii. Wybierz `TYPE`, `CAPACITY AH` (1–60 Ah) i `MAX CURRENT A` (1–40 A). Wybierz `NEXT`, sprawdź `SUMMARY / SAVE` i wybierz `SAVE`. Po błędzie zapisu wartości pozostają do ponowienia.
+`BIKE SETUP` prowadzi przez ustawienia koła, baterii, podsumowanie i kalibrację czujnika położenia. `BATTERY SETUP` zmienia tylko ustawienia baterii. Wybierz `TYPE`, `CAPACITY AH` (1–60 Ah), `MAX CURRENT A` (1–40 A) i `BOOST EXTRA A`. Wybierz `NEXT`, sprawdź `SUMMARY / SAVE` i wybierz `SAVE`. Po błędzie zapisu wartości pozostają do ponowienia.
 
-Wybierz ustawienie zgodne z baterią: `36 V / 10S`, `40 V / 11S`, `48 V / 13S` lub `52 V / 14S`. Każde ustawia napięcie nominalne, maksymalne i odcięcia. `CUSTOM / KEEP VOLTAGES` zachowuje dotychczasowe pola napięć. Sprawdź napięcie na etykiecie baterii: zły wybór może ją za mocno rozładować. `MAX CURRENT A` nie może być większy niż prąd, na który pozwala bateria i jej zabezpieczenie (BMS).
+Wybierz ustawienie zgodne z baterią: `36 V / 10S`, `40 V / 11S`, `43 V / 12S`, `48 V / 13S` lub `52 V / 14S`. Każde ustawia napięcie nominalne, maksymalne i odcięcia. `CUSTOM / KEEP VOLTAGES` zachowuje dotychczasowe pola napięć. Sprawdź napięcie na etykiecie baterii: zły wybór może ją za mocno rozładować. `MAX CURRENT A` nie może być większy niż prąd, na który pozwala bateria i jej zabezpieczenie (BMS).
+
+`BOOST EXTRA A` (0–20 A, co 0,5 A) określa, o ile prąd może wzrosnąć ponad `MAX CURRENT A` podczas Boost. Silnik nigdy nie przekracza razem 40 A. Bateria i BMS muszą pozwalać na sumę obu wartości. Potrzebne jest oprogramowanie silnika EVistDrive 0.801 lub nowsze. Szary wiersz z napisem `OLD FW` oznacza starsze oprogramowanie silnika, a `NO REPLY` brak odpowiedzi; `POWER` pyta silnik ponownie. `BATTERY OK, BOOST FAILED` oznacza, że bateria jest zapisana, a dodatkowy prąd nie; wybierz `SAVE` jeszcze raz. `VERIFIED` pojawia się dopiero, gdy silnik zapisał wartość na stałe. Przy `BOOST NOT STORED, KEEP ON` nie wyłączaj roweru i wybierz `SAVE` ponownie na postoju. `UNPLUG TOOL, SAVE AGAIN` oznacza, że w czasie zapisu do silnika odzywało się też podłączone narzędzie serwisowe i wartość mogła się nie zapisać: odłącz je, odczekaj 3 sekundy i zapisz ponownie. Nie zmieniaj ustawień jednocześnie w wyświetlaczu i w takim narzędziu.
 
 `SETUP NEEDED` może pojawić się, gdy silnik zgłosi nieskonfigurowane ustawienia lub odrzucone dane czujnika położenia. Naciśnij `POWER`, aby rozpocząć proponowaną konfigurację lub kalibrację, albo `UP`/`DOWN`, aby pominąć.
 
@@ -613,7 +615,7 @@ Ostrzeżenia temperatur są **informacyjne**. W tej wersji sam mechanizm ostrzeg
 
 ## 13. Podstawa dokumentacji i weryfikacja
 
-Funkcje 10.32–10.39 sprawdzono w testach na komputerze i symulatorze. Wersji 10.39 nie potwierdzono jeszcze na wyświetlaczu. Działanie zależy od zgodności sterownika.
+Funkcje 10.32–10.40 sprawdzono w testach na komputerze i symulatorze. Wersji 10.40 nie potwierdzono jeszcze na wyświetlaczu. Działanie zależy od zgodności sterownika.
 
 Na wyświetlaczu trzeba jeszcze potwierdzić: `AUTO OFF`, kierunek skali `ACCELERATION`, wpływ `LEVEL` na jasność i działanie ustawień RIDE z konkretnym sterownikiem.
 

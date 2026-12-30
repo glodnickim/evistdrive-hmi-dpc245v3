@@ -25,6 +25,8 @@
 #define EVIST_RIDE_LEGAL_STEP     50u
 #define EVIST_RIDE_OFFROAD_MIN    1000u
 #define EVIST_RIDE_OFFROAD_MAX    7000u
+/* The EVistDrive motor refuses the whole 0x3203 frame, wheel included, above 60 km/h. */
+#define EVIST_RIDE_EVISTDRIVE_MAX 6000u
 #define EVIST_RIDE_OFFROAD_STEP   50u
 #define EVIST_RIDE_OFFROAD_DEFAULT 4000u
 

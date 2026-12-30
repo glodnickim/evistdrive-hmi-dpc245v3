@@ -140,7 +140,7 @@ static void lost_ack_stop(void) {
     puts("lost ACK + rising cadence: 3 profiles, all keys, sustained level, 5 s warning, late STOP proof PASS");
 }
 static void p1_fresh_and_lock(void) {
-    for(unsigned preset=0;preset<5;preset++) {
+    for(unsigned preset=0;preset<=BIKE_BATTERY_CUSTOM;preset++) {
         init(EVIST_PROFILE_EVISTDRIVE);bike_setup_open(&app.setup,true,false);
         uint8_t old[64]={0};old[0]=48;old[1]=15;old[7]=0x10;old[8]=0x27;
         old[63]=evist_assist_checksum(old);
@@ -148,7 +148,7 @@ static void p1_fresh_and_lock(void) {
         bike_setup_result(&app.setup,true,old,0);
         app.setup.preset=(bike_battery_preset_t)preset;
         app.setup.step=BIKE_SUMMARY;app.setup.current_a=20;app.setup.capacity_mah=12000;
-        app.setup.cursor=3; /* SAVE row on the battery-only summary */
+        app.setup.cursor=bike_setup_summary_values(&app.setup); /* SAVE row on the battery-only summary */
         bike_setup_key(&app.setup,BIKE_KEY_NEXT,1);
         assert(app.setup.request==BIKE_REQ_REFRESH_P1 && dpc245_app_motor_write_locked(&app));
         dpc245_ble_frame_t q={.class_id=0x11,.command_id=0xA3,.operation=2,.selector=226,.length=1};

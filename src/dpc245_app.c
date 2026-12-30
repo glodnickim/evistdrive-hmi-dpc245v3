@@ -1043,11 +1043,16 @@ bool dpc245_app_take_ride_cfg_dirty(dpc245_app_t *c,evist_ride_cfg_t *out) {
     if(out)*out=c->ride_cfg;c->ride_cfg_dirty=false;return true;
 }
 
+uint16_t dpc245_app_motor_speed(const dpc245_app_t *c,uint16_t x100) {
+    return c->preferences.firmware_profile==EVIST_PROFILE_EVISTDRIVE && x100>EVIST_RIDE_EVISTDRIVE_MAX?
+        EVIST_RIDE_EVISTDRIVE_MAX:x100;
+}
+
 bool dpc245_app_take_ride_apply(dpc245_app_t *c,uint16_t *target) {
     if(!c || !c->ride_apply_requested)return false;
-    if(target)*target=c->ride_pending_session==DPC245_RIDE_SESSION_OFFROAD?c->ride_cfg.offroad_x100:
+    if(target)*target=dpc245_app_motor_speed(c,c->ride_pending_session==DPC245_RIDE_SESSION_OFFROAD?c->ride_cfg.offroad_x100:
         c->ride_pending_session==DPC245_RIDE_SESSION_LEGAL?c->ride_cfg.legal_x100:
-        evist_ride_target_x100(&c->ride_cfg);
+        evist_ride_target_x100(&c->ride_cfg));
     c->ride_apply_requested=false;return true;
 }
 
@@ -1191,7 +1196,9 @@ bool dpc245_app_setup_start_txn(dpc245_app_t *c,evist_ctrl_txn_t *txn,bool seen,
     switch(req){
     case BIKE_REQ_REFRESH_P1:
     case BIKE_REQ_READ_P1:ok=evist_ctrl_txn_read_assist(txn,now);break;
-    case BIKE_REQ_WRITE_P1:ok=evist_ctrl_txn_write_app_p1(txn,c->setup.p1,c->preferences.firmware_profile,now);break;
+    case BIKE_REQ_WRITE_P1:ok=evist_ctrl_txn_write_battery(txn,c->setup.p1,c->preferences.firmware_profile,now);break;
+    case BIKE_REQ_READ_BOOST:ok=evist_ctrl_txn_read_boost_extra(txn,c->preferences.firmware_profile,now);break;
+    case BIKE_REQ_WRITE_BOOST:c->setup.boost_tool_mark=boost_tool_frames();ok=evist_ctrl_txn_write_boost_extra(txn,c->preferences.firmware_profile,c->setup.boost_extra,now);break;
     case BIKE_REQ_WRITE_WHEEL:{
 #if EVIST_ENABLE_CONFIG_WRITES && EVIST_ENABLE_RIDE_SPEED_WRITE
         evist_wheel_config_t target;evist_advanced_wheel_target(&c->advanced,&target);
@@ -1271,6 +1278,10 @@ void dpc245_app_setup_result(dpc245_app_t *c,evist_txn_result_t result,const uin
     }
     if(c->setup_profile!=c->preferences.firmware_profile)setup_profile_sync(c);
     if(c->setup.step==BIKE_IDLE){c->setup.active=BIKE_REQ_NONE;return;}
+    /* The whole save is guarded, the questions after the write too. */
+    if(result==EVIST_TXN_TOOL_ACTIVE || (c->setup.step==BIKE_SAVING && c->setup.boost_tool_mark!=boost_tool_frames() &&
+       (c->setup.boost_checks || c->setup.active==BIKE_REQ_WRITE_BOOST)))
+        c->setup.boost_tool=true;
     bool torque=c->setup.active==BIKE_REQ_TORQUE_ZERO;
     bool start=c->setup.active==BIKE_REQ_CAL_START;
     if(start && (result==EVIST_TXN_NOT_SENT || result==EVIST_TXN_REJECTED)) {

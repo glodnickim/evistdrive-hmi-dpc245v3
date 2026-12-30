@@ -13,6 +13,18 @@ boost_view_t boost_view(const dpc245_app_t *app, uint32_t now_ms);
 typedef enum { BOOST_NONE, BOOST_AS_UP_SHORT, BOOST_REQUEST, BOOST_CUE } boost_decision_t;
 bool boost_decode(const uint8_t *data, uint8_t len, boost_settings_t *out);
 void boost_encode(const boost_settings_t *settings, uint8_t data[8]);
+/* Version 2, given only to a service tool (node 5) by motor 0.800 and newer: "current" is then
+ * the battery current above the normal limit, in 0.1 A. */
+#define BOOST_EXTRA_MAX 200u
+bool boost_decode_extra(const uint8_t *data, uint8_t len, boost_settings_t *out);
+void boost_encode_extra(const boost_settings_t *settings, uint8_t data[8]);
+/* The extra current is written as node 5, the node of service tools. Their frames are visible on
+ * the bus (our own are not received), so the display keeps out while such a tool is talking. */
+#define BOOST_TOOL_QUIET_MS 3000u
+void boost_tool_seen(uint32_t now_ms);
+bool boost_tool_active(uint32_t now_ms);
+/* Frames of such tools since power-on: a save compares it, so that none passes unseen however long it takes. */
+uint32_t boost_tool_frames(void);
 bool boost_available(void);
 const boost_settings_t *boost_settings(void);
 void boost_set_settings(const boost_settings_t *settings);

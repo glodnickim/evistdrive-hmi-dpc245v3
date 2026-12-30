@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 PROJECT := evistdrive_hmi
-VERSION := 10.39
+VERSION := 10.40
 # Display target: boards/<target>/ holds everything that differs between displays.
 TARGET ?= dpc245_v3
 BOARD_DIR := boards/$(TARGET)
@@ -84,6 +84,8 @@ test: $(BUILD)
 	$(BUILD)/test_bike_setup_transactions
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_bike_setup_app.c $(HOST_MODULES) -o $(BUILD)/test_bike_setup_app
 	$(BUILD)/test_bike_setup_app
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_battery_setup_motor.c $(HOST_MODULES) -o $(BUILD)/test_battery_setup_motor
+	$(BUILD)/test_battery_setup_motor
 	$(PYTHON) tests/test_bike_setup_safety.py
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(INCLUDES) tests/test_torque_calibration.c $(HOST_MODULES) -o $(BUILD)/test_torque_calibration
 	$(BUILD)/test_torque_calibration

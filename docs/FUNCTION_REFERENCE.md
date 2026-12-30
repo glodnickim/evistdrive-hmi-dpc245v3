@@ -2,7 +2,7 @@
 
 This file is generated from the current source tree and is part of the release gate. Every C function definition, including static helpers, interrupt handlers and freestanding runtime functions, is listed here.
 
-- Function definitions: **831**
+- Function definitions: **856**
 - Source files: **55**
 
 ## `platform/dpc245/bxcan_raw.c`
@@ -1472,7 +1472,7 @@ Functions: **14**
 - Linkage: `global`
 - Type: `void (uint16_t, uint16_t, uint16_t, uint16_t, uint16_t)`
 - Responsibility: Fill routine in the st7789_8080 module.
-- Direct callers: `adv_row`, `arc_speed_cell`, `arc_tile`, `draw_arc`, `draw_battery_bar`, `draw_battery_widget`, `draw_dashboard`, `draw_dynamic`, `draw_lower_panel`, `draw_marker`, `draw_menu`, `draw_power_graph`, `draw_setup`, `draw_status_glyph`, `draw_wedge`, `lower_cell`, `round_rect`, `row_u32`, `theme_arc_speed_frame`, `theme_banner`, `theme_clear_regions`, `theme_speed_arc`, `ui_text_big`, `ui_text_box`
+- Direct callers: `adv_row_ink`, `arc_speed_cell`, `arc_tile`, `draw_arc`, `draw_battery_bar`, `draw_battery_widget`, `draw_dashboard`, `draw_dynamic`, `draw_lower_panel`, `draw_marker`, `draw_menu`, `draw_power_graph`, `draw_setup`, `draw_status_glyph`, `draw_wedge`, `lower_cell`, `round_rect`, `row_u32`, `theme_arc_speed_frame`, `theme_banner`, `theme_clear_regions`, `theme_speed_arc`, `ui_text_big`, `ui_text_box`
 - Direct callees: `dpc245_lcd_data16`, `dpc245_lcd_set_window`, `ui_strip_capturing`, `ui_strip_fill_rect`
 
 ### `dpc245_lcd_blit_rgb565`
@@ -1583,7 +1583,7 @@ Functions: **5**
 - Linkage: `global`
 - Type: `uint16_t (const ui_font1_t *, const char *)`
 - Responsibility: Public function of the ui_font1 module.
-- Direct callers: `adv_row`, `draw_arc`, `draw_battery_widget`, `draw_dashboard`, `draw_page_no`, `draw_setup`, `draw_wedge`, `lower_cell`, `theme_right_text`, `theme_speed_arc`, `value_text`, `value_x100_i`
+- Direct callers: `adv_row_ink`, `draw_arc`, `draw_battery_widget`, `draw_dashboard`, `draw_page_no`, `draw_setup`, `draw_wedge`, `lower_cell`, `theme_right_text`, `theme_speed_arc`, `value_text`, `value_x100_i`
 - Direct callees: `find`
 
 ### `text_clipped`
@@ -1617,7 +1617,7 @@ Functions: **5**
 
 Advanced settings state machine and controller-configuration editing.
 
-Functions: **57**
+Functions: **58**
 
 ### `wrap_up`
 
@@ -1898,27 +1898,36 @@ Functions: **57**
 - Direct callers: `draw_adv_assist`
 - Direct callees: `evist_advanced_assist_cell_column`, `evist_advanced_assist_cell_level`, `evist_assist_column_offset`, `evist_assist_level_slot`
 
-### `wheel_edit`
+### `speed_max`
 
 - Location: `src/advanced_settings.c:324`
+- Linkage: `static`
+- Type: `uint16_t (const evist_advanced_t *)`
+- Responsibility: Internal helper of the advanced_settings module.
+- Direct callers: `evist_advanced_wheel_stage`, `preference_edit`, `wheel_edit`
+- Direct callees: —
+
+### `wheel_edit`
+
+- Location: `src/advanced_settings.c:328`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, bool)`
 - Responsibility: Internal helper of the advanced_settings module.
 - Direct callers: `wheel_key`
-- Direct callees: `clamp_step_u16`
+- Direct callees: `clamp_step_u16`, `speed_max`
 
 ### `evist_advanced_wheel_stage`
 
-- Location: `src/advanced_settings.c:341`
+- Location: `src/advanced_settings.c:345`
 - Linkage: `global`
 - Type: `bool (evist_advanced_t *)`
 - Responsibility: Public function of the advanced_settings module.
 - Direct callers: `dpc245_app_key`, `wheel_save`
-- Direct callees: —
+- Direct callees: `speed_max`
 
 ### `wheel_save`
 
-- Location: `src/advanced_settings.c:360`
+- Location: `src/advanced_settings.c:364`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *)`
 - Responsibility: Save operation in the advanced_settings module.
@@ -1927,7 +1936,7 @@ Functions: **57**
 
 ### `wheel_key`
 
-- Location: `src/advanced_settings.c:364`
+- Location: `src/advanced_settings.c:368`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, evist_adv_key_t)`
 - Responsibility: Internal helper of the advanced_settings module.
@@ -1936,7 +1945,7 @@ Functions: **57**
 
 ### `evist_advanced_wheel_target`
 
-- Location: `src/advanced_settings.c:386`
+- Location: `src/advanced_settings.c:390`
 - Linkage: `global`
 - Type: `void (const evist_advanced_t *, evist_wheel_config_t *)`
 - Responsibility: Public function of the advanced_settings module.
@@ -1945,7 +1954,7 @@ Functions: **57**
 
 ### `wheel_load`
 
-- Location: `src/advanced_settings.c:395`
+- Location: `src/advanced_settings.c:399`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, const uint8_t *)`
 - Responsibility: Load operation in the advanced_settings module.
@@ -1954,7 +1963,7 @@ Functions: **57**
 
 ### `assist_save`
 
-- Location: `src/advanced_settings.c:409`
+- Location: `src/advanced_settings.c:413`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *)`
 - Responsibility: Save operation in the advanced_settings module.
@@ -1963,7 +1972,7 @@ Functions: **57**
 
 ### `ratio_step`
 
-- Location: `src/advanced_settings.c:424`
+- Location: `src/advanced_settings.c:428`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, uint8_t, bool)`
 - Responsibility: Internal helper of the advanced_settings module.
@@ -1972,7 +1981,7 @@ Functions: **57**
 
 ### `assist_key`
 
-- Location: `src/advanced_settings.c:437`
+- Location: `src/advanced_settings.c:441`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, evist_adv_key_t)`
 - Responsibility: Internal helper of the advanced_settings module.
@@ -1981,7 +1990,7 @@ Functions: **57**
 
 ### `accel_save`
 
-- Location: `src/advanced_settings.c:478`
+- Location: `src/advanced_settings.c:482`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *)`
 - Responsibility: Save operation in the advanced_settings module.
@@ -1990,7 +1999,7 @@ Functions: **57**
 
 ### `accel_key`
 
-- Location: `src/advanced_settings.c:495`
+- Location: `src/advanced_settings.c:499`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, evist_adv_key_t)`
 - Responsibility: Internal helper of the advanced_settings module.
@@ -1999,16 +2008,16 @@ Functions: **57**
 
 ### `preference_edit`
 
-- Location: `src/advanced_settings.c:522`
+- Location: `src/advanced_settings.c:526`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, bool)`
 - Responsibility: Internal helper of the advanced_settings module.
 - Direct callers: `preference_key`
-- Direct callees: `clamp_step_u16`, `cycle_u16`, `cycle_u8`
+- Direct callees: `clamp_step_u16`, `cycle_u16`, `cycle_u8`, `speed_max`
 
 ### `preference_key`
 
-- Location: `src/advanced_settings.c:589`
+- Location: `src/advanced_settings.c:593`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, evist_adv_key_t)`
 - Responsibility: Internal helper of the advanced_settings module.
@@ -2017,7 +2026,7 @@ Functions: **57**
 
 ### `boost_page_follow`
 
-- Location: `src/advanced_settings.c:624`
+- Location: `src/advanced_settings.c:628`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *)`
 - Responsibility: Internal helper of the advanced_settings module.
@@ -2026,7 +2035,7 @@ Functions: **57**
 
 ### `evist_advanced_boost_sync`
 
-- Location: `src/advanced_settings.c:637`
+- Location: `src/advanced_settings.c:641`
 - Linkage: `global`
 - Type: `void (evist_advanced_t *)`
 - Responsibility: Synchronization in the advanced_settings module.
@@ -2035,7 +2044,7 @@ Functions: **57**
 
 ### `boost_key`
 
-- Location: `src/advanced_settings.c:653`
+- Location: `src/advanced_settings.c:657`
 - Linkage: `static`
 - Type: `void (evist_advanced_t *, evist_adv_key_t)`
 - Responsibility: Internal helper of the advanced_settings module.
@@ -2044,7 +2053,7 @@ Functions: **57**
 
 ### `evist_advanced_key`
 
-- Location: `src/advanced_settings.c:674`
+- Location: `src/advanced_settings.c:678`
 - Linkage: `global`
 - Type: `void (evist_advanced_t *, evist_adv_key_t)`
 - Responsibility: Public function of the advanced_settings module.
@@ -2053,7 +2062,7 @@ Functions: **57**
 
 ### `evist_advanced_take_request`
 
-- Location: `src/advanced_settings.c:716`
+- Location: `src/advanced_settings.c:720`
 - Linkage: `global`
 - Type: `bool (evist_advanced_t *, evist_adv_request_t *)`
 - Responsibility: Consume-once accessor in the advanced_settings module.
@@ -2062,7 +2071,7 @@ Functions: **57**
 
 ### `evist_advanced_request_failed`
 
-- Location: `src/advanced_settings.c:728`
+- Location: `src/advanced_settings.c:732`
 - Linkage: `global`
 - Type: `void (evist_advanced_t *, const char *)`
 - Responsibility: Public function of the advanced_settings module.
@@ -2071,7 +2080,7 @@ Functions: **57**
 
 ### `evist_advanced_on_result`
 
-- Location: `src/advanced_settings.c:735`
+- Location: `src/advanced_settings.c:739`
 - Linkage: `global`
 - Type: `void (evist_advanced_t *, evist_txn_kind_t, evist_txn_result_t, const uint8_t *)`
 - Responsibility: Public function of the advanced_settings module.
@@ -2080,7 +2089,7 @@ Functions: **57**
 
 ### `evist_advanced_take_preferences`
 
-- Location: `src/advanced_settings.c:858`
+- Location: `src/advanced_settings.c:862`
 - Linkage: `global`
 - Type: `bool (evist_advanced_t *, evist_preferences_t *)`
 - Responsibility: Consume-once accessor in the advanced_settings module.
@@ -2089,7 +2098,7 @@ Functions: **57**
 
 ### `evist_advanced_take_light_runtime`
 
-- Location: `src/advanced_settings.c:865`
+- Location: `src/advanced_settings.c:869`
 - Linkage: `global`
 - Type: `bool (evist_advanced_t *, evist_preferences_t *)`
 - Responsibility: Consume-once accessor in the advanced_settings module.
@@ -2098,7 +2107,7 @@ Functions: **57**
 
 ### `evist_advanced_take_exit`
 
-- Location: `src/advanced_settings.c:872`
+- Location: `src/advanced_settings.c:876`
 - Linkage: `global`
 - Type: `bool (evist_advanced_t *)`
 - Responsibility: Consume-once accessor in the advanced_settings module.
@@ -2107,7 +2116,7 @@ Functions: **57**
 
 ### `evist_advanced_set_status`
 
-- Location: `src/advanced_settings.c:879`
+- Location: `src/advanced_settings.c:883`
 - Linkage: `global`
 - Type: `void (evist_advanced_t *, const char *)`
 - Responsibility: Setter in the advanced_settings module.
@@ -2116,7 +2125,7 @@ Functions: **57**
 
 ### `evist_advanced_set_ride`
 
-- Location: `src/advanced_settings.c:883`
+- Location: `src/advanced_settings.c:887`
 - Linkage: `global`
 - Type: `void (evist_advanced_t *, const evist_ride_cfg_t *)`
 - Responsibility: Setter in the advanced_settings module.
@@ -2125,7 +2134,7 @@ Functions: **57**
 
 ### `evist_advanced_take_ride`
 
-- Location: `src/advanced_settings.c:889`
+- Location: `src/advanced_settings.c:893`
 - Linkage: `global`
 - Type: `bool (evist_advanced_t *, evist_ride_cfg_t *)`
 - Responsibility: Consume-once accessor in the advanced_settings module.
@@ -2136,7 +2145,7 @@ Functions: **57**
 
 Module implementation.
 
-Functions: **15**
+Functions: **17**
 
 ### `evist_assist_level_count_normalize`
 
@@ -2189,7 +2198,7 @@ Functions: **15**
 - Linkage: `global`
 - Type: `_Bool (const uint8_t *)`
 - Responsibility: Public function of the assist_profile module.
-- Direct callers: `bike_setup_result`, `evist_advanced_on_result`, `evist_assist_write_allowed`, `evist_ctrl_txn_write_app_p2`
+- Direct callers: `bike_setup_result`, `evist_advanced_on_result`, `evist_assist_battery_write_allowed`, `evist_assist_write_allowed`, `evist_ctrl_txn_write_app_p2`
 - Direct callees: `evist_assist_checksum`
 
 ### `assist_values_in_range`
@@ -2201,9 +2210,18 @@ Functions: **15**
 - Direct callers: `evist_assist_write_allowed`
 - Direct callees: —
 
+### `evistdrive_levels_ordered`
+
+- Location: `src/assist_profile.c:48`
+- Linkage: `static`
+- Type: `_Bool (const uint8_t *, uint8_t)`
+- Responsibility: Internal helper of the assist_profile module.
+- Direct callers: `evist_assist_write_allowed`
+- Direct callees: —
+
 ### `level_value`
 
-- Location: `src/assist_profile.c:46`
+- Location: `src/assist_profile.c:55`
 - Linkage: `static`
 - Type: `uint8_t (const uint8_t *, uint8_t, uint8_t, uint8_t)`
 - Responsibility: Internal helper of the assist_profile module.
@@ -2212,7 +2230,7 @@ Functions: **15**
 
 ### `visible_monotonic`
 
-- Location: `src/assist_profile.c:50`
+- Location: `src/assist_profile.c:59`
 - Linkage: `static`
 - Type: `_Bool (const uint8_t *, uint8_t, uint8_t)`
 - Responsibility: Internal helper of the assist_profile module.
@@ -2221,7 +2239,7 @@ Functions: **15**
 
 ### `reconcile_hidden`
 
-- Location: `src/assist_profile.c:61`
+- Location: `src/assist_profile.c:70`
 - Linkage: `static`
 - Type: `void (uint8_t *, uint8_t, uint8_t)`
 - Responsibility: Internal helper of the assist_profile module.
@@ -2230,7 +2248,7 @@ Functions: **15**
 
 ### `evist_assist_column_monotonic`
 
-- Location: `src/assist_profile.c:92`
+- Location: `src/assist_profile.c:101`
 - Linkage: `global`
 - Type: `_Bool (const uint8_t *, evist_assist_column_t)`
 - Responsibility: Public function of the assist_profile module.
@@ -2239,7 +2257,7 @@ Functions: **15**
 
 ### `evist_assist_edit_bounds`
 
-- Location: `src/assist_profile.c:100`
+- Location: `src/assist_profile.c:109`
 - Linkage: `global`
 - Type: `void (const uint8_t *, evist_firmware_profile_t, uint8_t, evist_assist_column_t, uint8_t, uint8_t *, uint8_t *)`
 - Responsibility: Public function of the assist_profile module.
@@ -2248,7 +2266,7 @@ Functions: **15**
 
 ### `evist_assist_edit_step`
 
-- Location: `src/assist_profile.c:116`
+- Location: `src/assist_profile.c:125`
 - Linkage: `global`
 - Type: `_Bool (uint8_t *, evist_firmware_profile_t, uint8_t, evist_assist_column_t, uint8_t, _Bool)`
 - Responsibility: Public function of the assist_profile module.
@@ -2257,21 +2275,30 @@ Functions: **15**
 
 ### `evist_assist_prepare_write`
 
-- Location: `src/assist_profile.c:133`
+- Location: `src/assist_profile.c:142`
 - Linkage: `global`
 - Type: `_Bool (uint8_t *, evist_firmware_profile_t, uint8_t)`
 - Responsibility: Write operation in the assist_profile module.
 - Direct callers: `assist_save`
 - Direct callees: `evist_assist_checksum`, `evist_assist_column_monotonic`, `reconcile_hidden`, `visible_monotonic`
 
+### `evist_assist_battery_write_allowed`
+
+- Location: `src/assist_profile.c:159`
+- Linkage: `global`
+- Type: `_Bool (const uint8_t *, evist_firmware_profile_t)`
+- Responsibility: Write operation in the assist_profile module.
+- Direct callers: `evist_ctrl_txn_write_battery`
+- Direct callees: `evist_assist_block_valid`
+
 ### `evist_assist_write_allowed`
 
-- Location: `src/assist_profile.c:148`
+- Location: `src/assist_profile.c:164`
 - Linkage: `global`
 - Type: `_Bool (const uint8_t *, evist_firmware_profile_t)`
 - Responsibility: Write operation in the assist_profile module.
 - Direct callers: `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_assist`, `queue_motor_write`
-- Direct callees: `assist_values_in_range`, `evist_assist_block_valid`, `evist_assist_column_monotonic`
+- Direct callees: `assist_values_in_range`, `evist_assist_block_valid`, `evist_assist_column_monotonic`, `evistdrive_levels_ordered`
 
 ## `src/bafang_can.c`
 
@@ -2321,7 +2348,7 @@ Functions: **15**
 - Linkage: `global`
 - Type: `uint32_t (bafang_can_id_t)`
 - Responsibility: Encoding in the bafang_can module.
-- Direct callers: `bafang_build_read_query`, `bafang_build_service_ack`, `controller_id`, `dpc245_hmi_control_build_read_reply`, `evist_ctrl_txn_torque_next_tx`, `make_ack`, `make_id`, `send_write`
+- Direct callers: `bafang_build_read_query`, `bafang_build_service_ack`, `controller_id`, `dpc245_hmi_control_build_read_reply`, `evist_ctrl_txn_torque_next_tx`, `make_ack`, `make_id`, `send_read`, `send_write`
 - Direct callees: —
 
 ### `bafang_can_id_decode`
@@ -2459,7 +2486,7 @@ Functions: **9**
 - Linkage: `static`
 - Type: `void (uint8_t *, const uint8_t *, uint8_t)`
 - Responsibility: Copy helper in the bafang_service module.
-- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
+- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_battery`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
 - Direct callees: —
 
 ### `append_bytes`
@@ -2538,20 +2565,38 @@ Functions: **9**
 
 Module implementation.
 
-Functions: **23**
+Functions: **29**
+
+### `preset_cutoff`
+
+- Location: `src/bike_setup.c:13`
+- Linkage: `static`
+- Type: `uint16_t (unsigned int)`
+- Responsibility: Internal helper of the bike_setup module.
+- Direct callers: `bike_setup_battery_p1`, `preset_of`
+- Direct callees: —
+
+### `preset_of`
+
+- Location: `src/bike_setup.c:17`
+- Linkage: `static`
+- Type: `bike_battery_preset_t (const uint8_t *)`
+- Responsibility: Internal helper of the bike_setup module.
+- Direct callers: `bike_setup_result`
+- Direct callees: `preset_cutoff`
 
 ### `bike_setup_battery_p1`
 
-- Location: `src/bike_setup.c:5`
+- Location: `src/bike_setup.c:26`
 - Linkage: `global`
 - Type: `bool (uint8_t *, bike_battery_preset_t, uint16_t, uint8_t)`
 - Responsibility: Public function of the bike_setup module.
 - Direct callers: `bike_setup_key`, `bike_setup_result`
-- Direct callees: `evist_assist_checksum`
+- Direct callees: `evist_assist_checksum`, `preset_cutoff`
 
 ### `bike_setup_init`
 
-- Location: `src/bike_setup.c:33`
+- Location: `src/bike_setup.c:47`
 - Linkage: `global`
 - Type: `void (bike_setup_t *)`
 - Responsibility: Initialization in the bike_setup module.
@@ -2560,7 +2605,7 @@ Functions: **23**
 
 ### `bike_setup_open`
 
-- Location: `src/bike_setup.c:36`
+- Location: `src/bike_setup.c:50`
 - Linkage: `global`
 - Type: `void (bike_setup_t *, bool, bool)`
 - Responsibility: Public function of the bike_setup module.
@@ -2569,7 +2614,7 @@ Functions: **23**
 
 ### `bike_setup_cal_live`
 
-- Location: `src/bike_setup.c:43`
+- Location: `src/bike_setup.c:57`
 - Linkage: `global`
 - Type: `bool (const bike_setup_t *)`
 - Responsibility: Public function of the bike_setup module.
@@ -2578,7 +2623,7 @@ Functions: **23**
 
 ### `cal_cancel`
 
-- Location: `src/bike_setup.c:47`
+- Location: `src/bike_setup.c:61`
 - Linkage: `static`
 - Type: `void (bike_setup_t *, uint32_t)`
 - Responsibility: Internal helper of the bike_setup module.
@@ -2587,7 +2632,7 @@ Functions: **23**
 
 ### `setup_wrap_up`
 
-- Location: `src/bike_setup.c:63`
+- Location: `src/bike_setup.c:77`
 - Linkage: `static`
 - Type: `uint8_t (uint8_t, uint8_t)`
 - Responsibility: Internal helper of the bike_setup module.
@@ -2596,7 +2641,7 @@ Functions: **23**
 
 ### `setup_wrap_down`
 
-- Location: `src/bike_setup.c:66`
+- Location: `src/bike_setup.c:80`
 - Linkage: `static`
 - Type: `uint8_t (uint8_t, uint8_t)`
 - Responsibility: Internal helper of the bike_setup module.
@@ -2605,7 +2650,7 @@ Functions: **23**
 
 ### `setup_cycle_u8`
 
-- Location: `src/bike_setup.c:69`
+- Location: `src/bike_setup.c:83`
 - Linkage: `static`
 - Type: `void (uint8_t *, uint8_t, uint8_t, bool, bool)`
 - Responsibility: Internal helper of the bike_setup module.
@@ -2614,34 +2659,70 @@ Functions: **23**
 
 ### `setup_cycle_u16`
 
-- Location: `src/bike_setup.c:73`
+- Location: `src/bike_setup.c:87`
 - Linkage: `static`
 - Type: `void (uint16_t *, uint16_t, uint16_t, uint16_t, bool, bool)`
 - Responsibility: Internal helper of the bike_setup module.
 - Direct callers: `bike_setup_key`
 - Direct callees: —
 
-### `summary_values`
+### `bike_setup_summary_values`
 
-- Location: `src/bike_setup.c:77`
-- Linkage: `static`
+- Location: `src/bike_setup.c:91`
+- Linkage: `global`
 - Type: `uint8_t (const bike_setup_t *)`
-- Responsibility: Internal helper of the bike_setup module.
-- Direct callers: `bike_setup_key`, `bike_setup_result`
+- Responsibility: Public function of the bike_setup module.
+- Direct callers: `bike_setup_key`, `draw_setup`, `save_failed`
 - Direct callees: —
+
+### `save_failed`
+
+- Location: `src/bike_setup.c:94`
+- Linkage: `static`
+- Type: `void (bike_setup_t *, const char *)`
+- Responsibility: Internal helper of the bike_setup module.
+- Direct callers: `bike_setup_result`, `boost_failed`, `boost_stored`
+- Direct callees: `bike_setup_summary_values`
+
+### `save_done`
+
+- Location: `src/bike_setup.c:98`
+- Linkage: `static`
+- Type: `void (bike_setup_t *)`
+- Responsibility: Internal helper of the bike_setup module.
+- Direct callers: `bike_setup_result`, `boost_stored`
+- Direct callees: —
+
+### `boost_failed`
+
+- Location: `src/bike_setup.c:107`
+- Linkage: `static`
+- Type: `void (bike_setup_t *)`
+- Responsibility: Internal helper of the bike_setup module.
+- Direct callers: `bike_setup_result`, `boost_stored`
+- Direct callees: `save_failed`
+
+### `boost_stored`
+
+- Location: `src/bike_setup.c:113`
+- Linkage: `static`
+- Type: `void (bike_setup_t *, bool, const uint8_t *, uint32_t)`
+- Responsibility: Internal helper of the bike_setup module.
+- Direct callers: `bike_setup_result`
+- Direct callees: `boost_failed`, `save_done`, `save_failed`
 
 ### `bike_setup_key`
 
-- Location: `src/bike_setup.c:81`
+- Location: `src/bike_setup.c:123`
 - Linkage: `global`
 - Type: `void (bike_setup_t *, bike_setup_key_t, uint32_t)`
 - Responsibility: Public function of the bike_setup module.
 - Direct callers: `dpc245_app_event`, `dpc245_app_key`, `dpc245_app_setup_inputs`, `setup_profile_sync`
-- Direct callees: `bike_setup_battery_p1`, `bike_setup_cal_live`, `cal_cancel`, `setup_cycle_u16`, `setup_cycle_u8`, `setup_wrap_down`, `setup_wrap_up`, `summary_values`
+- Direct callees: `bike_setup_battery_p1`, `bike_setup_cal_live`, `bike_setup_summary_values`, `cal_cancel`, `setup_cycle_u16`, `setup_cycle_u8`, `setup_wrap_down`, `setup_wrap_up`
 
 ### `bike_setup_adopt_calibration`
 
-- Location: `src/bike_setup.c:165`
+- Location: `src/bike_setup.c:217`
 - Linkage: `global`
 - Type: `void (bike_setup_t *, uint8_t, uint32_t)`
 - Responsibility: Public function of the bike_setup module.
@@ -2650,7 +2731,7 @@ Functions: **23**
 
 ### `bike_setup_verdict`
 
-- Location: `src/bike_setup.c:170`
+- Location: `src/bike_setup.c:222`
 - Linkage: `global`
 - Type: `bike_cal_verdict_t (const bike_setup_t *)`
 - Responsibility: Public function of the bike_setup module.
@@ -2659,7 +2740,7 @@ Functions: **23**
 
 ### `bike_setup_result_text`
 
-- Location: `src/bike_setup.c:173`
+- Location: `src/bike_setup.c:225`
 - Linkage: `global`
 - Type: `const char *(const bike_setup_t *)`
 - Responsibility: Public function of the bike_setup module.
@@ -2668,7 +2749,7 @@ Functions: **23**
 
 ### `result_time`
 
-- Location: `src/bike_setup.c:183`
+- Location: `src/bike_setup.c:235`
 - Linkage: `static`
 - Type: `uint32_t (const bike_setup_t *)`
 - Responsibility: Internal helper of the bike_setup module.
@@ -2677,7 +2758,7 @@ Functions: **23**
 
 ### `bike_setup_result_left`
 
-- Location: `src/bike_setup.c:186`
+- Location: `src/bike_setup.c:238`
 - Linkage: `global`
 - Type: `uint8_t (const bike_setup_t *, uint32_t)`
 - Responsibility: Public function of the bike_setup module.
@@ -2686,7 +2767,7 @@ Functions: **23**
 
 ### `bike_setup_block_text`
 
-- Location: `src/bike_setup.c:191`
+- Location: `src/bike_setup.c:243`
 - Linkage: `global`
 - Type: `const char *(bike_cal_block_t)`
 - Responsibility: Public function of the bike_setup module.
@@ -2695,7 +2776,7 @@ Functions: **23**
 
 ### `bike_setup_hold_progress`
 
-- Location: `src/bike_setup.c:195`
+- Location: `src/bike_setup.c:247`
 - Linkage: `global`
 - Type: `uint8_t (const bike_setup_t *, uint32_t)`
 - Responsibility: Public function of the bike_setup module.
@@ -2704,7 +2785,7 @@ Functions: **23**
 
 ### `bike_setup_tick`
 
-- Location: `src/bike_setup.c:200`
+- Location: `src/bike_setup.c:252`
 - Linkage: `global`
 - Type: `void (bike_setup_t *, uint32_t, bool, bool, bool, bool, bool)`
 - Responsibility: Periodic step in the bike_setup module.
@@ -2713,7 +2794,7 @@ Functions: **23**
 
 ### `bike_setup_take_request`
 
-- Location: `src/bike_setup.c:262`
+- Location: `src/bike_setup.c:316`
 - Linkage: `global`
 - Type: `bool (bike_setup_t *, bike_setup_request_t *)`
 - Responsibility: Consume-once accessor in the bike_setup module.
@@ -2722,7 +2803,7 @@ Functions: **23**
 
 ### `bike_setup_cancel_sent`
 
-- Location: `src/bike_setup.c:268`
+- Location: `src/bike_setup.c:322`
 - Linkage: `global`
 - Type: `void (bike_setup_t *)`
 - Responsibility: Public function of the bike_setup module.
@@ -2731,16 +2812,16 @@ Functions: **23**
 
 ### `bike_setup_result`
 
-- Location: `src/bike_setup.c:273`
+- Location: `src/bike_setup.c:327`
 - Linkage: `global`
 - Type: `void (bike_setup_t *, bool, const uint8_t *, uint32_t)`
 - Responsibility: Public function of the bike_setup module.
 - Direct callers: `dpc245_app_setup_result`, `dpc245_app_setup_start_txn`
-- Direct callees: `bike_setup_battery_p1`, `bike_setup_cancel_sent`, `cal_cancel`, `evist_assist_block_valid`, `summary_values`
+- Direct callees: `bike_setup_battery_p1`, `bike_setup_cancel_sent`, `boost_failed`, `boost_stored`, `cal_cancel`, `evist_assist_block_valid`, `preset_of`, `save_done`, `save_failed`
 
 ### `bike_setup_title`
 
-- Location: `src/bike_setup.c:340`
+- Location: `src/bike_setup.c:404`
 - Linkage: `global`
 - Type: `const char *(bike_setup_step_t)`
 - Responsibility: Public function of the bike_setup module.
@@ -2751,7 +2832,7 @@ Functions: **23**
 
 Module implementation.
 
-Functions: **22**
+Functions: **29**
 
 ### `crc8`
 
@@ -2759,30 +2840,93 @@ Functions: **22**
 - Linkage: `static`
 - Type: `uint8_t (const uint8_t *)`
 - Responsibility: Internal helper of the boost module.
-- Direct callers: `boost_decode`, `boost_encode`
+- Direct callers: `decode`, `encode`
 - Direct callees: —
+
+### `decode`
+
+- Location: `src/boost.c:18`
+- Linkage: `static`
+- Type: `bool (const uint8_t *, uint8_t, uint8_t, boost_settings_t *)`
+- Responsibility: Internal helper of the boost module.
+- Direct callers: `boost_decode`, `boost_decode_extra`, `evist_native_store_step`, `scan_native_pages`
+- Direct callees: `crc8`
 
 ### `boost_decode`
 
-- Location: `src/boost.c:18`
+- Location: `src/boost.c:22`
 - Linkage: `global`
 - Type: `bool (const uint8_t *, uint8_t, boost_settings_t *)`
 - Responsibility: Decoding in the boost module.
 - Direct callers: `evist_advanced_on_result`, `evist_ctrl_txn_on_frame`, `main`
+- Direct callees: `decode`
+
+### `boost_decode_extra`
+
+- Location: `src/boost.c:23`
+- Linkage: `global`
+- Type: `bool (const uint8_t *, uint8_t, boost_settings_t *)`
+- Responsibility: Decoding in the boost module.
+- Direct callers: `evist_ctrl_txn_on_frame`
+- Direct callees: `decode`
+
+### `encode`
+
+- Location: `src/boost.c:24`
+- Linkage: `static`
+- Type: `void (const boost_settings_t *, uint8_t, uint8_t *)`
+- Responsibility: Internal helper of the boost module.
+- Direct callers: `boost_encode`, `boost_encode_extra`, `evist_native_store_step`
 - Direct callees: `crc8`
 
 ### `boost_encode`
 
-- Location: `src/boost.c:22`
+- Location: `src/boost.c:28`
 - Linkage: `global`
 - Type: `void (const boost_settings_t *, uint8_t *)`
 - Responsibility: Encoding in the boost module.
 - Direct callers: `evist_ctrl_txn_on_frame`
-- Direct callees: `crc8`
+- Direct callees: `encode`
+
+### `boost_encode_extra`
+
+- Location: `src/boost.c:29`
+- Linkage: `global`
+- Type: `void (const boost_settings_t *, uint8_t *)`
+- Responsibility: Encoding in the boost module.
+- Direct callers: `evist_ctrl_txn_on_frame`
+- Direct callees: `encode`
+
+### `boost_tool_seen`
+
+- Location: `src/boost.c:32`
+- Linkage: `global`
+- Type: `void (uint32_t)`
+- Responsibility: Public function of the boost module.
+- Direct callers: `evist_ctrl_txn_on_frame`
+- Direct callees: —
+
+### `boost_tool_frames`
+
+- Location: `src/boost.c:33`
+- Linkage: `global`
+- Type: `uint32_t (void)`
+- Responsibility: Public function of the boost module.
+- Direct callers: `dpc245_app_setup_result`, `dpc245_app_setup_start_txn`
+- Direct callees: —
+
+### `boost_tool_active`
+
+- Location: `src/boost.c:34`
+- Linkage: `global`
+- Type: `bool (uint32_t)`
+- Responsibility: Public function of the boost module.
+- Direct callers: `evist_ctrl_txn_write_boost_extra`
+- Direct callees: —
 
 ### `boost_available`
 
-- Location: `src/boost.c:26`
+- Location: `src/boost.c:38`
 - Linkage: `global`
 - Type: `bool (void)`
 - Responsibility: Public function of the boost module.
@@ -2791,7 +2935,7 @@ Functions: **22**
 
 ### `boost_settings`
 
-- Location: `src/boost.c:27`
+- Location: `src/boost.c:39`
 - Linkage: `global`
 - Type: `const boost_settings_t *(void)`
 - Responsibility: Public function of the boost module.
@@ -2800,7 +2944,7 @@ Functions: **22**
 
 ### `boost_set_settings`
 
-- Location: `src/boost.c:28`
+- Location: `src/boost.c:40`
 - Linkage: `global`
 - Type: `void (const boost_settings_t *)`
 - Responsibility: Setter in the boost module.
@@ -2809,7 +2953,7 @@ Functions: **22**
 
 ### `boost_reset`
 
-- Location: `src/boost.c:29`
+- Location: `src/boost.c:41`
 - Linkage: `global`
 - Type: `void (void)`
 - Responsibility: Public function of the boost module.
@@ -2818,7 +2962,7 @@ Functions: **22**
 
 ### `boost_refresh`
 
-- Location: `src/boost.c:30`
+- Location: `src/boost.c:42`
 - Linkage: `global`
 - Type: `void (void)`
 - Responsibility: Public function of the boost module.
@@ -2827,7 +2971,7 @@ Functions: **22**
 
 ### `boost_read_due`
 
-- Location: `src/boost.c:31`
+- Location: `src/boost.c:43`
 - Linkage: `global`
 - Type: `bool (uint32_t)`
 - Responsibility: Read operation in the boost module.
@@ -2836,7 +2980,7 @@ Functions: **22**
 
 ### `boost_read_started`
 
-- Location: `src/boost.c:37`
+- Location: `src/boost.c:49`
 - Linkage: `global`
 - Type: `void (uint32_t)`
 - Responsibility: Read operation in the boost module.
@@ -2845,7 +2989,7 @@ Functions: **22**
 
 ### `boost_receive_status`
 
-- Location: `src/boost.c:38`
+- Location: `src/boost.c:50`
 - Linkage: `global`
 - Type: `void (const uint8_t *, uint8_t, uint32_t)`
 - Responsibility: Receive operation in the boost module.
@@ -2854,7 +2998,7 @@ Functions: **22**
 
 ### `boost_status`
 
-- Location: `src/boost.c:42`
+- Location: `src/boost.c:54`
 - Linkage: `global`
 - Type: `boost_status_t (uint32_t)`
 - Responsibility: Public function of the boost module.
@@ -2863,7 +3007,7 @@ Functions: **22**
 
 ### `boost_decide`
 
-- Location: `src/boost.c:47`
+- Location: `src/boost.c:59`
 - Linkage: `global`
 - Type: `boost_decision_t (dpc245_key_event_t, uint8_t, bool, bool, bool, bool, const boost_settings_t *)`
 - Responsibility: Public function of the boost module.
@@ -2872,7 +3016,7 @@ Functions: **22**
 
 ### `boost_set_cue`
 
-- Location: `src/boost.c:53`
+- Location: `src/boost.c:65`
 - Linkage: `global`
 - Type: `void (bool)`
 - Responsibility: Setter in the boost module.
@@ -2881,7 +3025,7 @@ Functions: **22**
 
 ### `boost_request_cue`
 
-- Location: `src/boost.c:54`
+- Location: `src/boost.c:66`
 - Linkage: `global`
 - Type: `bool (void)`
 - Responsibility: Public function of the boost module.
@@ -2890,7 +3034,7 @@ Functions: **22**
 
 ### `boost_request`
 
-- Location: `src/boost.c:55`
+- Location: `src/boost.c:67`
 - Linkage: `global`
 - Type: `void (uint8_t, uint32_t)`
 - Responsibility: Public function of the boost module.
@@ -2899,7 +3043,7 @@ Functions: **22**
 
 ### `boost_request_tick`
 
-- Location: `src/boost.c:63`
+- Location: `src/boost.c:75`
 - Linkage: `global`
 - Type: `void (uint8_t, bool, uint32_t)`
 - Responsibility: Periodic step in the boost module.
@@ -2908,7 +3052,7 @@ Functions: **22**
 
 ### `boost_pulse_bits`
 
-- Location: `src/boost.c:71`
+- Location: `src/boost.c:83`
 - Linkage: `global`
 - Type: `uint8_t (void)`
 - Responsibility: Public function of the boost module.
@@ -2917,7 +3061,7 @@ Functions: **22**
 
 ### `boost_heartbeat_sent`
 
-- Location: `src/boost.c:72`
+- Location: `src/boost.c:84`
 - Linkage: `global`
 - Type: `void (const uint8_t *, uint32_t)`
 - Responsibility: Public function of the boost module.
@@ -2926,7 +3070,7 @@ Functions: **22**
 
 ### `boost_stop`
 
-- Location: `src/boost.c:89`
+- Location: `src/boost.c:101`
 - Linkage: `global`
 - Type: `void (void)`
 - Responsibility: Public function of the boost module.
@@ -2935,7 +3079,7 @@ Functions: **22**
 
 ### `request_shown`
 
-- Location: `src/boost.c:92`
+- Location: `src/boost.c:104`
 - Linkage: `static`
 - Type: `bool (const boost_status_t *, uint32_t)`
 - Responsibility: Internal helper of the boost module.
@@ -2944,7 +3088,7 @@ Functions: **22**
 
 ### `boost_view`
 
-- Location: `src/boost.c:99`
+- Location: `src/boost.c:111`
 - Linkage: `global`
 - Type: `boost_view_t (const dpc245_app_t *, uint32_t)`
 - Responsibility: Public function of the boost module.
@@ -3084,7 +3228,7 @@ Functions: **11**
 
 ACK-gated controller profile write transaction state machine.
 
-Functions: **53**
+Functions: **59**
 
 ### `expired`
 
@@ -3101,7 +3245,7 @@ Functions: **53**
 - Linkage: `static`
 - Type: `void (uint8_t *, const uint8_t *, uint8_t)`
 - Responsibility: Copy helper in the controller_write module.
-- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
+- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_battery`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
 - Direct callees: —
 
 ### `same_bytes`
@@ -3158,18 +3302,45 @@ Functions: **53**
 - Direct callers: `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_tick`
 - Direct callees: `is_app_write`
 
-### `read_sub`
+### `is_boost_extra`
 
 - Location: `src/controller_write.c:65`
+- Linkage: `static`
+- Type: `bool (const evist_ctrl_txn_t *)`
+- Responsibility: Internal helper of the controller_write module.
+- Direct callers: `evist_ctrl_txn_on_frame`, `is_boost`, `send_read`, `send_write`
+- Direct callees: —
+
+### `is_boost_write`
+
+- Location: `src/controller_write.c:69`
+- Linkage: `static`
+- Type: `bool (const evist_ctrl_txn_t *)`
+- Responsibility: Write operation in the controller_write module.
+- Direct callers: `evist_ctrl_txn_next_tx`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_tick`, `send_write`
+- Direct callees: —
+
+### `is_boost`
+
+- Location: `src/controller_write.c:73`
+- Linkage: `static`
+- Type: `bool (const evist_ctrl_txn_t *)`
+- Responsibility: Internal helper of the controller_write module.
+- Direct callers: `evist_ctrl_txn_on_frame`, `payload_len`, `read_sub`
+- Direct callees: `is_boost_extra`
+
+### `read_sub`
+
+- Location: `src/controller_write.c:77`
 - Linkage: `static`
 - Type: `uint8_t (const evist_ctrl_txn_t *)`
 - Responsibility: Internal helper of the controller_write module.
 - Direct callers: `assist_write_frame`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_on_service`, `send_read`
-- Direct callees: `is_start_angle`
+- Direct callees: `is_boost`, `is_start_angle`
 
 ### `torque_allowed`
 
-- Location: `src/controller_write.c:74`
+- Location: `src/controller_write.c:86`
 - Linkage: `static`
 - Type: `bool (evist_firmware_profile_t)`
 - Responsibility: Internal helper of the controller_write module.
@@ -3178,7 +3349,7 @@ Functions: **53**
 
 ### `is_write`
 
-- Location: `src/controller_write.c:78`
+- Location: `src/controller_write.c:90`
 - Linkage: `static`
 - Type: `bool (const evist_ctrl_txn_t *)`
 - Responsibility: Write operation in the controller_write module.
@@ -3187,34 +3358,34 @@ Functions: **53**
 
 ### `payload_len`
 
-- Location: `src/controller_write.c:82`
+- Location: `src/controller_write.c:94`
 - Linkage: `static`
 - Type: `uint8_t (const evist_ctrl_txn_t *)`
 - Responsibility: Internal helper of the controller_write module.
 - Direct callers: `complete_read`, `evist_ctrl_txn_take_result`
-- Direct callees: `is_start_angle`, `is_wheel`
+- Direct callees: `is_boost`, `is_start_angle`, `is_wheel`
 
 ### `finish`
 
-- Location: `src/controller_write.c:86`
+- Location: `src/controller_write.c:98`
 - Linkage: `static`
 - Type: `void (evist_ctrl_txn_t *, evist_txn_result_t)`
 - Responsibility: Internal helper of the controller_write module.
-- Direct callers: `complete_read`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_on_service`, `evist_ctrl_txn_tick`, `evist_ctrl_txn_torque_next_tx`, `evist_native_store_step`
+- Direct callers: `complete_read`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_on_service`, `evist_ctrl_txn_tick`, `evist_ctrl_txn_torque_next_tx`, `evist_ctrl_txn_write_boost_extra`, `evist_native_store_step`
 - Direct callees: —
 
 ### `begin`
 
-- Location: `src/controller_write.c:91`
+- Location: `src/controller_write.c:103`
 - Linkage: `static`
 - Type: `void (evist_ctrl_txn_t *, evist_txn_kind_t, uint32_t)`
 - Responsibility: Internal helper of the controller_write module.
-- Direct callers: `evist_ctrl_txn_cal_report`, `evist_ctrl_txn_cal_start`, `evist_ctrl_txn_discover_accel`, `evist_ctrl_txn_read_accel_p0`, `evist_ctrl_txn_read_accel_p2`, `evist_ctrl_txn_read_assist`, `evist_ctrl_txn_read_boost`, `evist_ctrl_txn_read_start_angle`, `evist_ctrl_txn_read_wheel`, `evist_ctrl_txn_torque_zero`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_boost`, `evist_ctrl_txn_write_wheel`
+- Direct callers: `evist_ctrl_txn_cal_report`, `evist_ctrl_txn_cal_start`, `evist_ctrl_txn_discover_accel`, `evist_ctrl_txn_read_accel_p0`, `evist_ctrl_txn_read_accel_p2`, `evist_ctrl_txn_read_assist`, `evist_ctrl_txn_read_boost`, `evist_ctrl_txn_read_boost_extra`, `evist_ctrl_txn_read_start_angle`, `evist_ctrl_txn_read_wheel`, `evist_ctrl_txn_torque_zero`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_battery`, `evist_ctrl_txn_write_boost`, `evist_ctrl_txn_write_boost_extra`, `evist_ctrl_txn_write_wheel`
 - Direct callees: `is_wheel`, `is_write`
 
 ### `evist_wheel_config_encode`
 
-- Location: `src/controller_write.c:111`
+- Location: `src/controller_write.c:123`
 - Linkage: `global`
 - Type: `void (const evist_wheel_config_t *, uint8_t *)`
 - Responsibility: Encoding in the controller_write module.
@@ -3223,7 +3394,7 @@ Functions: **53**
 
 ### `evist_wheel_config_decode`
 
-- Location: `src/controller_write.c:118`
+- Location: `src/controller_write.c:130`
 - Linkage: `global`
 - Type: `void (const uint8_t *, evist_wheel_config_t *)`
 - Responsibility: Decoding in the controller_write module.
@@ -3232,7 +3403,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_init`
 
-- Location: `src/controller_write.c:125`
+- Location: `src/controller_write.c:137`
 - Linkage: `global`
 - Type: `void (evist_ctrl_txn_t *)`
 - Responsibility: Initialization in the controller_write module.
@@ -3241,7 +3412,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_busy`
 
-- Location: `src/controller_write.c:139`
+- Location: `src/controller_write.c:151`
 - Linkage: `global`
 - Type: `bool (const evist_ctrl_txn_t *)`
 - Responsibility: Public function of the controller_write module.
@@ -3250,16 +3421,16 @@ Functions: **53**
 
 ### `can_start`
 
-- Location: `src/controller_write.c:143`
+- Location: `src/controller_write.c:155`
 - Linkage: `static`
 - Type: `bool (const evist_ctrl_txn_t *)`
 - Responsibility: Start operation in the controller_write module.
-- Direct callers: `evist_ctrl_txn_cal_report`, `evist_ctrl_txn_cal_start`, `evist_ctrl_txn_discover_accel`, `evist_ctrl_txn_read_accel_p0`, `evist_ctrl_txn_read_accel_p2`, `evist_ctrl_txn_read_assist`, `evist_ctrl_txn_read_boost`, `evist_ctrl_txn_read_start_angle`, `evist_ctrl_txn_read_wheel`, `evist_ctrl_txn_torque_zero`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_boost`, `evist_ctrl_txn_write_wheel`
+- Direct callers: `evist_ctrl_txn_cal_report`, `evist_ctrl_txn_cal_start`, `evist_ctrl_txn_discover_accel`, `evist_ctrl_txn_read_accel_p0`, `evist_ctrl_txn_read_accel_p2`, `evist_ctrl_txn_read_assist`, `evist_ctrl_txn_read_boost`, `evist_ctrl_txn_read_boost_extra`, `evist_ctrl_txn_read_start_angle`, `evist_ctrl_txn_read_wheel`, `evist_ctrl_txn_torque_zero`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_battery`, `evist_ctrl_txn_write_boost`, `evist_ctrl_txn_write_boost_extra`, `evist_ctrl_txn_write_wheel`
 - Direct callees: `evist_ctrl_txn_busy`
 
 ### `evist_ctrl_txn_read_boost`
 
-- Location: `src/controller_write.c:147`
+- Location: `src/controller_write.c:159`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, evist_firmware_profile_t, uint32_t)`
 - Responsibility: Read operation in the controller_write module.
@@ -3268,16 +3439,34 @@ Functions: **53**
 
 ### `evist_ctrl_txn_write_boost`
 
-- Location: `src/controller_write.c:152`
+- Location: `src/controller_write.c:164`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, evist_firmware_profile_t, uint8_t, uint8_t, uint32_t)`
 - Responsibility: Write operation in the controller_write module.
 - Direct callers: `dpc245_app_boost_start_txn`
 - Direct callees: `begin`, `can_start`
 
+### `evist_ctrl_txn_read_boost_extra`
+
+- Location: `src/controller_write.c:178`
+- Linkage: `global`
+- Type: `bool (evist_ctrl_txn_t *, evist_firmware_profile_t, uint32_t)`
+- Responsibility: Read operation in the controller_write module.
+- Direct callers: `dpc245_app_setup_start_txn`
+- Direct callees: `begin`, `can_start`
+
+### `evist_ctrl_txn_write_boost_extra`
+
+- Location: `src/controller_write.c:183`
+- Linkage: `global`
+- Type: `bool (evist_ctrl_txn_t *, evist_firmware_profile_t, uint8_t, uint32_t)`
+- Responsibility: Write operation in the controller_write module.
+- Direct callers: `dpc245_app_setup_start_txn`
+- Direct callees: `begin`, `boost_tool_active`, `can_start`, `finish`
+
 ### `evist_ctrl_txn_cal_start`
 
-- Location: `src/controller_write.c:166`
+- Location: `src/controller_write.c:197`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Start operation in the controller_write module.
@@ -3286,7 +3475,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_cal_start_profile`
 
-- Location: `src/controller_write.c:174`
+- Location: `src/controller_write.c:205`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, evist_firmware_profile_t, uint32_t)`
 - Responsibility: Start operation in the controller_write module.
@@ -3295,7 +3484,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_torque_zero`
 
-- Location: `src/controller_write.c:179`
+- Location: `src/controller_write.c:210`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, evist_firmware_profile_t, uint32_t)`
 - Responsibility: Public function of the controller_write module.
@@ -3304,7 +3493,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_cal_report`
 
-- Location: `src/controller_write.c:189`
+- Location: `src/controller_write.c:220`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Public function of the controller_write module.
@@ -3313,7 +3502,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_read_wheel`
 
-- Location: `src/controller_write.c:194`
+- Location: `src/controller_write.c:225`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Read operation in the controller_write module.
@@ -3322,7 +3511,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_write_wheel`
 
-- Location: `src/controller_write.c:200`
+- Location: `src/controller_write.c:231`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, const evist_wheel_config_t *, uint32_t)`
 - Responsibility: Write operation in the controller_write module.
@@ -3331,7 +3520,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_read_assist`
 
-- Location: `src/controller_write.c:207`
+- Location: `src/controller_write.c:238`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Read operation in the controller_write module.
@@ -3340,7 +3529,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_discover_accel`
 
-- Location: `src/controller_write.c:213`
+- Location: `src/controller_write.c:244`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Public function of the controller_write module.
@@ -3349,7 +3538,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_read_accel_p0`
 
-- Location: `src/controller_write.c:219`
+- Location: `src/controller_write.c:250`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Read operation in the controller_write module.
@@ -3358,7 +3547,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_read_accel_p2`
 
-- Location: `src/controller_write.c:225`
+- Location: `src/controller_write.c:256`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Read operation in the controller_write module.
@@ -3367,7 +3556,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_read_start_angle`
 
-- Location: `src/controller_write.c:231`
+- Location: `src/controller_write.c:262`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Read operation in the controller_write module.
@@ -3376,25 +3565,34 @@ Functions: **53**
 
 ### `evist_ctrl_txn_write_assist`
 
-- Location: `src/controller_write.c:237`
+- Location: `src/controller_write.c:268`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, const uint8_t *, evist_firmware_profile_t, uint32_t)`
 - Responsibility: Write operation in the controller_write module.
 - Direct callers: `controller_config_service`
 - Direct callees: `begin`, `can_start`, `copy_bytes`, `evist_assist_write_allowed`
 
-### `evist_ctrl_txn_write_app_p1`
+### `evist_ctrl_txn_write_battery`
 
-- Location: `src/controller_write.c:245`
+- Location: `src/controller_write.c:276`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, const uint8_t *, evist_firmware_profile_t, uint32_t)`
 - Responsibility: Write operation in the controller_write module.
-- Direct callers: `dpc245_app_setup_start_txn`, `dpc245_ble_app_start_controller`
+- Direct callers: `dpc245_app_setup_start_txn`
+- Direct callees: `begin`, `can_start`, `copy_bytes`, `evist_assist_battery_write_allowed`
+
+### `evist_ctrl_txn_write_app_p1`
+
+- Location: `src/controller_write.c:289`
+- Linkage: `global`
+- Type: `bool (evist_ctrl_txn_t *, const uint8_t *, evist_firmware_profile_t, uint32_t)`
+- Responsibility: Write operation in the controller_write module.
+- Direct callers: `dpc245_ble_app_start_controller`
 - Direct callees: `begin`, `can_start`, `copy_bytes`, `evist_assist_write_allowed`
 
 ### `evist_ctrl_txn_write_app_p0`
 
-- Location: `src/controller_write.c:258`
+- Location: `src/controller_write.c:302`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, const uint8_t *, uint8_t, uint32_t)`
 - Responsibility: Write operation in the controller_write module.
@@ -3403,7 +3601,7 @@ Functions: **53**
 
 ### `evist_ctrl_txn_write_app_p2`
 
-- Location: `src/controller_write.c:273`
+- Location: `src/controller_write.c:317`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, const uint8_t *, uint32_t)`
 - Responsibility: Write operation in the controller_write module.
@@ -3412,7 +3610,7 @@ Functions: **53**
 
 ### `controller_id`
 
-- Location: `src/controller_write.c:286`
+- Location: `src/controller_write.c:330`
 - Linkage: `static`
 - Type: `uint32_t (uint8_t, uint8_t, uint8_t)`
 - Responsibility: Internal helper of the controller_write module.
@@ -3421,7 +3619,7 @@ Functions: **53**
 
 ### `frame_clear`
 
-- Location: `src/controller_write.c:291`
+- Location: `src/controller_write.c:335`
 - Linkage: `static`
 - Type: `void (bafang_can_frame_t *)`
 - Responsibility: Internal helper of the controller_write module.
@@ -3430,7 +3628,7 @@ Functions: **53**
 
 ### `assist_write_frame`
 
-- Location: `src/controller_write.c:298`
+- Location: `src/controller_write.c:342`
 - Linkage: `static`
 - Type: `void (const evist_ctrl_txn_t *, uint8_t, bafang_can_frame_t *)`
 - Responsibility: Write operation in the controller_write module.
@@ -3439,25 +3637,25 @@ Functions: **53**
 
 ### `send_write`
 
-- Location: `src/controller_write.c:313`
+- Location: `src/controller_write.c:357`
 - Linkage: `static`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t, bafang_can_frame_t *)`
 - Responsibility: Write operation in the controller_write module.
 - Direct callers: `evist_ctrl_txn_next_tx`
-- Direct callees: `assist_write_frame`, `bafang_can_id_encode`, `controller_id`, `copy_bytes`, `is_wheel`
+- Direct callees: `assist_write_frame`, `bafang_can_id_encode`, `controller_id`, `copy_bytes`, `is_boost_extra`, `is_boost_write`, `is_wheel`
 
 ### `send_read`
 
-- Location: `src/controller_write.c:347`
+- Location: `src/controller_write.c:392`
 - Linkage: `static`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t, bafang_can_frame_t *)`
 - Responsibility: Read operation in the controller_write module.
 - Direct callers: `evist_ctrl_txn_next_tx`
-- Direct callees: `bafang_build_read_query`, `is_accel_block`, `is_start_angle`, `is_wheel`, `read_sub`
+- Direct callees: `bafang_build_read_query`, `bafang_can_id_encode`, `is_accel_block`, `is_boost_extra`, `is_start_angle`, `is_wheel`, `read_sub`
 
 ### `evist_ctrl_txn_torque_next_tx`
 
-- Location: `src/controller_write.c:373`
+- Location: `src/controller_write.c:420`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, evist_firmware_profile_t, bool, uint32_t, bafang_can_frame_t *)`
 - Responsibility: Next-step selection in the controller_write module.
@@ -3466,16 +3664,16 @@ Functions: **53**
 
 ### `evist_ctrl_txn_next_tx`
 
-- Location: `src/controller_write.c:394`
+- Location: `src/controller_write.c:441`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, uint32_t, bafang_can_frame_t *)`
 - Responsibility: Next-step selection in the controller_write module.
 - Direct callers: `dpc245_app_setup_next_tx`, `main`
-- Direct callees: `evist_ctrl_txn_tick`, `frame_clear`, `send_read`, `send_write`
+- Direct callees: `evist_ctrl_txn_tick`, `frame_clear`, `is_boost_write`, `send_read`, `send_write`
 
 ### `complete_read`
 
-- Location: `src/controller_write.c:404`
+- Location: `src/controller_write.c:451`
 - Linkage: `static`
 - Type: `void (evist_ctrl_txn_t *, const uint8_t *)`
 - Responsibility: Read operation in the controller_write module.
@@ -3484,7 +3682,7 @@ Functions: **53**
 
 ### `from_controller_to_us`
 
-- Location: `src/controller_write.c:429`
+- Location: `src/controller_write.c:476`
 - Linkage: `static`
 - Type: `bool (const bafang_can_id_t *)`
 - Responsibility: Internal helper of the controller_write module.
@@ -3493,7 +3691,7 @@ Functions: **53**
 
 ### `record_error`
 
-- Location: `src/controller_write.c:434`
+- Location: `src/controller_write.c:481`
 - Linkage: `static`
 - Type: `void (evist_ctrl_txn_t *, const bafang_can_frame_t *)`
 - Responsibility: Internal helper of the controller_write module.
@@ -3502,7 +3700,7 @@ Functions: **53**
 
 ### `validator_reject`
 
-- Location: `src/controller_write.c:440`
+- Location: `src/controller_write.c:487`
 - Linkage: `static`
 - Type: `bool (const bafang_can_frame_t *)`
 - Responsibility: Internal helper of the controller_write module.
@@ -3511,7 +3709,7 @@ Functions: **53**
 
 ### `window_closed`
 
-- Location: `src/controller_write.c:446`
+- Location: `src/controller_write.c:493`
 - Linkage: `static`
 - Type: `bool (const evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Internal helper of the controller_write module.
@@ -3520,16 +3718,16 @@ Functions: **53**
 
 ### `evist_ctrl_txn_on_frame`
 
-- Location: `src/controller_write.c:451`
+- Location: `src/controller_write.c:498`
 - Linkage: `global`
 - Type: `void (evist_ctrl_txn_t *, const bafang_can_frame_t *, uint32_t)`
 - Responsibility: Public function of the controller_write module.
 - Direct callers: `main`
-- Direct callees: `bafang_can_id_decode`, `boost_decode`, `boost_encode`, `complete_read`, `copy_bytes`, `evist_ctrl_txn_busy`, `finish`, `from_controller_to_us`, `is_accel_block`, `is_block_write`, `is_start_angle`, `is_wheel`, `read_sub`, `record_error`, `same_bytes`, `validator_reject`, `window_closed`
+- Direct callees: `bafang_can_id_decode`, `boost_decode`, `boost_decode_extra`, `boost_encode`, `boost_encode_extra`, `boost_tool_seen`, `complete_read`, `copy_bytes`, `evist_ctrl_txn_busy`, `finish`, `from_controller_to_us`, `is_accel_block`, `is_block_write`, `is_boost`, `is_boost_extra`, `is_boost_write`, `is_start_angle`, `is_wheel`, `read_sub`, `record_error`, `same_bytes`, `validator_reject`, `window_closed`
 
 ### `evist_ctrl_txn_on_service`
 
-- Location: `src/controller_write.c:581`
+- Location: `src/controller_write.c:644`
 - Linkage: `global`
 - Type: `void (evist_ctrl_txn_t *, const bafang_service_message_t *, uint32_t)`
 - Responsibility: Public function of the controller_write module.
@@ -3538,16 +3736,16 @@ Functions: **53**
 
 ### `evist_ctrl_txn_tick`
 
-- Location: `src/controller_write.c:607`
+- Location: `src/controller_write.c:670`
 - Linkage: `global`
 - Type: `void (evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Periodic step in the controller_write module.
 - Direct callers: `controller_config_service`, `evist_ctrl_txn_next_tx`, `main`
-- Direct callees: `evist_ctrl_txn_busy`, `expired`, `finish`, `is_accel_block`, `is_block_write`, `is_wheel`
+- Direct callees: `evist_ctrl_txn_busy`, `expired`, `finish`, `is_accel_block`, `is_block_write`, `is_boost_write`, `is_wheel`
 
 ### `evist_ctrl_txn_take_result`
 
-- Location: `src/controller_write.c:677`
+- Location: `src/controller_write.c:740`
 - Linkage: `global`
 - Type: `bool (evist_ctrl_txn_t *, evist_txn_kind_t *, evist_txn_result_t *, uint8_t *)`
 - Responsibility: Consume-once accessor in the controller_write module.
@@ -3556,7 +3754,7 @@ Functions: **53**
 
 ### `evist_txn_result_text`
 
-- Location: `src/controller_write.c:689`
+- Location: `src/controller_write.c:752`
 - Linkage: `global`
 - Type: `const char *(evist_txn_result_t)`
 - Responsibility: Public function of the controller_write module.
@@ -3567,7 +3765,7 @@ Functions: **53**
 
 Top-level user-interface state machine and user-event ownership.
 
-Functions: **61**
+Functions: **62**
 
 ### `wrap_up`
 
@@ -3965,9 +4163,18 @@ Functions: **61**
 - Direct callers: `main`
 - Direct callees: —
 
-### `dpc245_app_take_ride_apply`
+### `dpc245_app_motor_speed`
 
 - Location: `src/dpc245_app.c:1046`
+- Linkage: `global`
+- Type: `uint16_t (const dpc245_app_t *, uint16_t)`
+- Responsibility: Public function of the dpc245_app module.
+- Direct callers: —
+- Direct callees: —
+
+### `dpc245_app_take_ride_apply`
+
+- Location: `src/dpc245_app.c:1051`
 - Linkage: `global`
 - Type: `bool (dpc245_app_t *, uint16_t *)`
 - Responsibility: Consume-once accessor in the dpc245_app module.
@@ -3976,7 +4183,7 @@ Functions: **61**
 
 ### `dpc245_app_ride_applied`
 
-- Location: `src/dpc245_app.c:1054`
+- Location: `src/dpc245_app.c:1059`
 - Linkage: `global`
 - Type: `void (dpc245_app_t *, const evist_ride_apply_t *)`
 - Responsibility: Public function of the dpc245_app module.
@@ -3985,7 +4192,7 @@ Functions: **61**
 
 ### `dpc245_app_ride_wheel_verified`
 
-- Location: `src/dpc245_app.c:1078`
+- Location: `src/dpc245_app.c:1083`
 - Linkage: `global`
 - Type: `void (dpc245_app_t *, const uint8_t *)`
 - Responsibility: Public function of the dpc245_app module.
@@ -3994,7 +4201,7 @@ Functions: **61**
 
 ### `dpc245_app_take_preferences_dirty`
 
-- Location: `src/dpc245_app.c:1090`
+- Location: `src/dpc245_app.c:1095`
 - Linkage: `global`
 - Type: `bool (dpc245_app_t *, evist_preferences_t *)`
 - Responsibility: Consume-once accessor in the dpc245_app module.
@@ -4003,7 +4210,7 @@ Functions: **61**
 
 ### `dpc245_app_take_settings_dirty`
 
-- Location: `src/dpc245_app.c:1097`
+- Location: `src/dpc245_app.c:1102`
 - Linkage: `global`
 - Type: `bool (dpc245_app_t *)`
 - Responsibility: Consume-once accessor in the dpc245_app module.
@@ -4012,7 +4219,7 @@ Functions: **61**
 
 ### `dpc245_app_theme_store_result`
 
-- Location: `src/dpc245_app.c:1104`
+- Location: `src/dpc245_app.c:1109`
 - Linkage: `global`
 - Type: `void (dpc245_app_t *, bool, uint8_t)`
 - Responsibility: Public function of the dpc245_app module.
@@ -4021,7 +4228,7 @@ Functions: **61**
 
 ### `dpc245_app_theme_row_value`
 
-- Location: `src/dpc245_app.c:1113`
+- Location: `src/dpc245_app.c:1118`
 - Linkage: `global`
 - Type: `const char *(const dpc245_app_t *, uint8_t)`
 - Responsibility: Public function of the dpc245_app module.
@@ -4030,7 +4237,7 @@ Functions: **61**
 
 ### `setup_motor_data_fresh`
 
-- Location: `src/dpc245_app.c:1123`
+- Location: `src/dpc245_app.c:1128`
 - Linkage: `static`
 - Type: `bool (uint32_t, uint32_t, uint32_t)`
 - Responsibility: Internal helper of the dpc245_app module.
@@ -4039,7 +4246,7 @@ Functions: **61**
 
 ### `dpc245_app_setup_inputs`
 
-- Location: `src/dpc245_app.c:1128`
+- Location: `src/dpc245_app.c:1133`
 - Linkage: `global`
 - Type: `void (dpc245_app_t *, const bafang_telemetry_t *, uint8_t, uint32_t)`
 - Responsibility: Public function of the dpc245_app module.
@@ -4048,7 +4255,7 @@ Functions: **61**
 
 ### `setup_check_allowed`
 
-- Location: `src/dpc245_app.c:1167`
+- Location: `src/dpc245_app.c:1172`
 - Linkage: `static`
 - Type: `bool (const bike_setup_t *)`
 - Responsibility: Internal helper of the dpc245_app module.
@@ -4057,16 +4264,16 @@ Functions: **61**
 
 ### `dpc245_app_setup_start_txn`
 
-- Location: `src/dpc245_app.c:1174`
+- Location: `src/dpc245_app.c:1179`
 - Linkage: `global`
 - Type: `bool (dpc245_app_t *, evist_ctrl_txn_t *, bool, uint32_t)`
 - Responsibility: Start operation in the dpc245_app module.
 - Direct callers: `controller_config_service`
-- Direct callees: `bike_setup_result`, `bike_setup_take_request`, `dpc245_app_setup_result`, `evist_advanced_wheel_target`, `evist_ctrl_txn_cal_report`, `evist_ctrl_txn_cal_start_profile`, `evist_ctrl_txn_read_assist`, `evist_ctrl_txn_torque_zero`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_wheel`, `setup_check_allowed`, `setup_profile_sync`
+- Direct callees: `bike_setup_result`, `bike_setup_take_request`, `boost_tool_frames`, `dpc245_app_setup_result`, `evist_advanced_wheel_target`, `evist_ctrl_txn_cal_report`, `evist_ctrl_txn_cal_start_profile`, `evist_ctrl_txn_read_assist`, `evist_ctrl_txn_read_boost_extra`, `evist_ctrl_txn_torque_zero`, `evist_ctrl_txn_write_battery`, `evist_ctrl_txn_write_boost_extra`, `evist_ctrl_txn_write_wheel`, `setup_check_allowed`, `setup_profile_sync`
 
 ### `dpc245_app_boost_start_txn`
 
-- Location: `src/dpc245_app.c:1219`
+- Location: `src/dpc245_app.c:1226`
 - Linkage: `global`
 - Type: `bool (dpc245_app_t *, evist_ctrl_txn_t *, uint32_t)`
 - Responsibility: Start operation in the dpc245_app module.
@@ -4075,7 +4282,7 @@ Functions: **61**
 
 ### `dpc245_app_torque_safe`
 
-- Location: `src/dpc245_app.c:1226`
+- Location: `src/dpc245_app.c:1233`
 - Linkage: `global`
 - Type: `bool (const dpc245_app_t *, uint32_t)`
 - Responsibility: Public function of the dpc245_app module.
@@ -4084,7 +4291,7 @@ Functions: **61**
 
 ### `dpc245_app_motor_link`
 
-- Location: `src/dpc245_app.c:1232`
+- Location: `src/dpc245_app.c:1239`
 - Linkage: `global`
 - Type: `void (dpc245_app_t *, bool, uint32_t)`
 - Responsibility: Public function of the dpc245_app module.
@@ -4093,7 +4300,7 @@ Functions: **61**
 
 ### `dpc245_app_setup_next_tx`
 
-- Location: `src/dpc245_app.c:1239`
+- Location: `src/dpc245_app.c:1246`
 - Linkage: `global`
 - Type: `bool (dpc245_app_t *, evist_ctrl_txn_t *, uint32_t, bafang_can_frame_t *)`
 - Responsibility: Next-step selection in the dpc245_app module.
@@ -4102,16 +4309,16 @@ Functions: **61**
 
 ### `dpc245_app_setup_result`
 
-- Location: `src/dpc245_app.c:1250`
+- Location: `src/dpc245_app.c:1257`
 - Linkage: `global`
 - Type: `void (dpc245_app_t *, evist_txn_result_t, const uint8_t *, uint32_t)`
 - Responsibility: Public function of the dpc245_app module.
 - Direct callers: `controller_config_service`, `dpc245_app_setup_start_txn`
-- Direct callees: `bike_setup_adopt_calibration`, `bike_setup_cal_live`, `bike_setup_result`, `evist_advanced_abandon`, `leave_themes`, `open_setup`, `setup_profile_sync`
+- Direct callees: `bike_setup_adopt_calibration`, `bike_setup_cal_live`, `bike_setup_result`, `boost_tool_frames`, `evist_advanced_abandon`, `leave_themes`, `open_setup`, `setup_profile_sync`
 
 ### `dpc245_app_motor_write_locked`
 
-- Location: `src/dpc245_app.c:1290`
+- Location: `src/dpc245_app.c:1301`
 - Linkage: `global`
 - Type: `bool (const dpc245_app_t *)`
 - Responsibility: Write operation in the dpc245_app module.
@@ -4172,7 +4379,7 @@ Functions: **29**
 - Linkage: `static`
 - Type: `void (uint8_t *, const uint8_t *, size_t)`
 - Responsibility: Copy helper in the dpc245_ble_app module.
-- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
+- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_battery`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
 - Direct callees: —
 
 ### `copy_text_field`
@@ -4439,7 +4646,7 @@ Functions: **6**
 - Linkage: `static`
 - Type: `void (uint8_t *, const uint8_t *, size_t)`
 - Responsibility: Copy helper in the dpc245_ble_proto module.
-- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
+- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_battery`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
 - Direct callees: —
 
 ### `dpc245_ble_parser_init`
@@ -4583,7 +4790,7 @@ Functions: **14**
 - Linkage: `static`
 - Type: `void (uint8_t *, const uint8_t *, uint8_t)`
 - Responsibility: Copy helper in the dpc245_hmi_service module.
-- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
+- Direct callers: `assist_write_frame`, `bafang_battery_service_apply`, `bafang_service_rx_feed`, `cache_block`, `complete_read`, `copy_record_field`, `dpc245_ble_app_apply_advanced_cache`, `dpc245_ble_frame_build`, `dpc245_ble_parser_feed`, `dpc245_hmi_service_build_read_reply`, `dpc245_hmi_service_tx_next`, `dpc245_hmi_service_tx_start`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_write_app_p0`, `evist_ctrl_txn_write_app_p1`, `evist_ctrl_txn_write_app_p2`, `evist_ctrl_txn_write_assist`, `evist_ctrl_txn_write_battery`, `load_record`, `make_text_reply`, `queue_motor_write`, `send_write`, `write_block`
 - Direct callees: —
 
 ### `text_len`
@@ -6154,7 +6361,7 @@ Functions: **15**
 
 ### `start_clock`
 
-- Location: `src/main.c:342`
+- Location: `src/main.c:344`
 - Linkage: `static`
 - Type: `dpc245_clock_tree_t (void)`
 - Responsibility: Internal helper of the main module.
@@ -6163,7 +6370,7 @@ Functions: **15**
 
 ### `clock_failure_safe_mode`
 
-- Location: `src/main.c:354`
+- Location: `src/main.c:356`
 - Linkage: `static`
 - Type: `void (void) __attribute__((noreturn))`
 - Responsibility: Internal helper of the main module.
@@ -6172,7 +6379,7 @@ Functions: **15**
 
 ### `main`
 
-- Location: `src/main.c:364`
+- Location: `src/main.c:366`
 - Linkage: `global`
 - Type: `int (void)`
 - Responsibility: Runs platform initialization and the cooperative application loop.
@@ -6254,7 +6461,7 @@ Functions: **19**
 - Linkage: `static`
 - Type: `void (uint8_t *, const evist_native_values_t *, uint32_t)`
 - Responsibility: Internal helper of the native_store module.
-- Direct callers: `evist_native_store_step`
+- Direct callers: `boost_encode`, `boost_encode_extra`, `evist_native_store_step`
 - Direct callees: `crc32`, `put16`, `put32`
 
 ### `current_firmware_version`
@@ -6281,7 +6488,7 @@ Functions: **19**
 - Linkage: `static`
 - Type: `bool (const uint8_t *, evist_native_values_t *, uint32_t *)`
 - Responsibility: Internal helper of the native_store module.
-- Direct callers: `evist_native_store_step`, `scan_native_pages`
+- Direct callers: `boost_decode`, `boost_decode_extra`, `evist_native_store_step`, `scan_native_pages`
 - Direct callees: `crc32`, `get16`, `get32`, `values_valid`
 
 ### `blank_page`
@@ -6335,7 +6542,7 @@ Functions: **19**
 - Linkage: `static`
 - Type: `evist_native_result_t (evist_native_store_t *, evist_native_result_t)`
 - Responsibility: Internal helper of the native_store module.
-- Direct callers: `complete_read`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_on_service`, `evist_ctrl_txn_tick`, `evist_ctrl_txn_torque_next_tx`, `evist_native_store_step`
+- Direct callers: `complete_read`, `evist_ctrl_txn_on_frame`, `evist_ctrl_txn_on_service`, `evist_ctrl_txn_tick`, `evist_ctrl_txn_torque_next_tx`, `evist_ctrl_txn_write_boost_extra`, `evist_native_store_step`
 - Direct callees: —
 
 ### `evist_native_store_step`
@@ -6636,11 +6843,11 @@ Functions: **30**
 
 Module implementation.
 
-Functions: **113**
+Functions: **115**
 
 ### `m_font`
 
-- Location: `src/ui_dashboard.c:43`
+- Location: `src/ui_dashboard.c:44`
 - Linkage: `static`
 - Type: `const ui_font1_t *(uint8_t, int *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6649,16 +6856,16 @@ Functions: **113**
 
 ### `m_text`
 
-- Location: `src/ui_dashboard.c:48`
+- Location: `src/ui_dashboard.c:49`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, const char *, uint16_t, uint16_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
-- Direct callers: `adv_row`, `diag_stage`, `draw_adv_assist`, `draw_adv_diag`, `draw_adv_wheel`, `draw_advanced`, `draw_battery`, `draw_controller`, `draw_dashboard`, `draw_edit`, `draw_errors`, `draw_hmi_info`, `draw_menu`, `draw_setup`, `draw_speed_limit`, `draw_temperature_warning`, `draw_trip_reset`, `draw_wheel`, `footer`, `lower_cell`, `m_hex32`, `m_num`, `theme_banner`, `title`, `ui_boot_splash_draw`, `ui_dashboard_draw_view`, `value_i32`, `value_text`, `value_u32`, `value_x100`, `value_x100_i`
+- Direct callers: `adv_row_ink`, `diag_stage`, `draw_adv_assist`, `draw_adv_diag`, `draw_adv_wheel`, `draw_advanced`, `draw_battery`, `draw_controller`, `draw_dashboard`, `draw_edit`, `draw_errors`, `draw_hmi_info`, `draw_menu`, `draw_setup`, `draw_speed_limit`, `draw_temperature_warning`, `draw_trip_reset`, `draw_wheel`, `footer`, `lower_cell`, `m_hex32`, `m_num`, `theme_banner`, `title`, `ui_boot_splash_draw`, `ui_dashboard_draw_view`, `value_i32`, `value_text`, `value_u32`, `value_x100`, `value_x100_i`
 - Direct callees: `m_font`, `ui_font1_text`
 
 ### `ui_dashboard_temp_limit_text`
 
-- Location: `src/ui_dashboard.c:52`
+- Location: `src/ui_dashboard.c:53`
 - Linkage: `global`
 - Type: `void (char *, uint8_t)`
 - Responsibility: Public function of the ui_dashboard module.
@@ -6667,7 +6874,7 @@ Functions: **113**
 
 ### `m_num`
 
-- Location: `src/ui_dashboard.c:60`
+- Location: `src/ui_dashboard.c:61`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, const char *, uint16_t, uint16_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6676,7 +6883,7 @@ Functions: **113**
 
 ### `m_u32`
 
-- Location: `src/ui_dashboard.c:64`
+- Location: `src/ui_dashboard.c:65`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, uint32_t, uint16_t, uint16_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6685,7 +6892,7 @@ Functions: **113**
 
 ### `m_i32`
 
-- Location: `src/ui_dashboard.c:68`
+- Location: `src/ui_dashboard.c:69`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, int32_t, uint16_t, uint16_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6694,7 +6901,7 @@ Functions: **113**
 
 ### `m_fixed_u32`
 
-- Location: `src/ui_dashboard.c:73`
+- Location: `src/ui_dashboard.c:74`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, uint32_t, uint8_t, uint16_t, uint16_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6703,7 +6910,7 @@ Functions: **113**
 
 ### `m_hex32`
 
-- Location: `src/ui_dashboard.c:82`
+- Location: `src/ui_dashboard.c:83`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, uint32_t, uint8_t, uint16_t, uint16_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6712,7 +6919,7 @@ Functions: **113**
 
 ### `clear`
 
-- Location: `src/ui_dashboard.c:88`
+- Location: `src/ui_dashboard.c:89`
 - Linkage: `static`
 - Type: `void (void)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6721,7 +6928,7 @@ Functions: **113**
 
 ### `title`
 
-- Location: `src/ui_dashboard.c:89`
+- Location: `src/ui_dashboard.c:90`
 - Linkage: `static`
 - Type: `void (const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6730,7 +6937,7 @@ Functions: **113**
 
 ### `apply_theme`
 
-- Location: `src/ui_dashboard.c:90`
+- Location: `src/ui_dashboard.c:91`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6739,7 +6946,7 @@ Functions: **113**
 
 ### `splash_emit`
 
-- Location: `src/ui_dashboard.c:96`
+- Location: `src/ui_dashboard.c:97`
 - Linkage: `static`
 - Type: `void (void *, uint16_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6748,7 +6955,7 @@ Functions: **113**
 
 ### `ui_boot_splash_draw`
 
-- Location: `src/ui_dashboard.c:103`
+- Location: `src/ui_dashboard.c:104`
 - Linkage: `global`
 - Type: `void (void)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -6757,7 +6964,7 @@ Functions: **113**
 
 ### `value_u32`
 
-- Location: `src/ui_dashboard.c:114`
+- Location: `src/ui_dashboard.c:115`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, uint32_t, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6766,7 +6973,7 @@ Functions: **113**
 
 ### `value_i32`
 
-- Location: `src/ui_dashboard.c:117`
+- Location: `src/ui_dashboard.c:118`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, int32_t, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6775,7 +6982,7 @@ Functions: **113**
 
 ### `value_x100`
 
-- Location: `src/ui_dashboard.c:121`
+- Location: `src/ui_dashboard.c:122`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, uint32_t, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6784,7 +6991,7 @@ Functions: **113**
 
 ### `value_x100_i`
 
-- Location: `src/ui_dashboard.c:124`
+- Location: `src/ui_dashboard.c:125`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, int32_t, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6793,7 +7000,7 @@ Functions: **113**
 
 ### `footer`
 
-- Location: `src/ui_dashboard.c:130`
+- Location: `src/ui_dashboard.c:131`
 - Linkage: `static`
 - Type: `void (const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6802,7 +7009,7 @@ Functions: **113**
 
 ### `menu_status`
 
-- Location: `src/ui_dashboard.c:131`
+- Location: `src/ui_dashboard.c:132`
 - Linkage: `static`
 - Type: `const char *(const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6811,7 +7018,7 @@ Functions: **113**
 
 ### `metric_to_imperial`
 
-- Location: `src/ui_dashboard.c:141`
+- Location: `src/ui_dashboard.c:142`
 - Linkage: `static`
 - Type: `uint32_t (uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6820,7 +7027,7 @@ Functions: **113**
 
 ### `display_metric`
 
-- Location: `src/ui_dashboard.c:146`
+- Location: `src/ui_dashboard.c:147`
 - Linkage: `static`
 - Type: `uint32_t (const dpc245_app_t *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6829,7 +7036,7 @@ Functions: **113**
 
 ### `distance_unit`
 
-- Location: `src/ui_dashboard.c:149`
+- Location: `src/ui_dashboard.c:150`
 - Linkage: `static`
 - Type: `const char *(const dpc245_app_t *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6838,7 +7045,7 @@ Functions: **113**
 
 ### `speed_unit`
 
-- Location: `src/ui_dashboard.c:152`
+- Location: `src/ui_dashboard.c:153`
 - Linkage: `static`
 - Type: `const char *(const dpc245_app_t *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6847,7 +7054,7 @@ Functions: **113**
 
 ### `dash_speed_unit`
 
-- Location: `src/ui_dashboard.c:156`
+- Location: `src/ui_dashboard.c:157`
 - Linkage: `static`
 - Type: `const char *(const dpc245_app_t *, bool)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6856,7 +7063,7 @@ Functions: **113**
 
 ### `ride_speed_text`
 
-- Location: `src/ui_dashboard.c:162`
+- Location: `src/ui_dashboard.c:163`
 - Linkage: `static`
 - Type: `void (char *, const dpc245_app_t *, uint16_t, bool)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6865,7 +7072,7 @@ Functions: **113**
 
 ### `flip_buffer`
 
-- Location: `src/ui_dashboard.c:176`
+- Location: `src/ui_dashboard.c:177`
 - Linkage: `static`
 - Type: `void (char *, unsigned int)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6874,7 +7081,7 @@ Functions: **113**
 
 ### `fmt_u32_5`
 
-- Location: `src/ui_dashboard.c:177`
+- Location: `src/ui_dashboard.c:178`
 - Linkage: `static`
 - Type: `void (char *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6883,7 +7090,7 @@ Functions: **113**
 
 ### `fmt_i32_5`
 
-- Location: `src/ui_dashboard.c:180`
+- Location: `src/ui_dashboard.c:181`
 - Linkage: `static`
 - Type: `void (char *, int32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6892,7 +7099,7 @@ Functions: **113**
 
 ### `fmt_x10_5`
 
-- Location: `src/ui_dashboard.c:183`
+- Location: `src/ui_dashboard.c:184`
 - Linkage: `static`
 - Type: `void (char *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6901,7 +7108,7 @@ Functions: **113**
 
 ### `fmt_x100_5`
 
-- Location: `src/ui_dashboard.c:187`
+- Location: `src/ui_dashboard.c:188`
 - Linkage: `static`
 - Type: `void (char *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6910,7 +7117,7 @@ Functions: **113**
 
 ### `temperature_warning_visible`
 
-- Location: `src/ui_dashboard.c:189`
+- Location: `src/ui_dashboard.c:190`
 - Linkage: `static`
 - Type: `bool (const dpc245_app_t *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6919,7 +7126,7 @@ Functions: **113**
 
 ### `draw_temperature_warning`
 
-- Location: `src/ui_dashboard.c:194`
+- Location: `src/ui_dashboard.c:195`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, uint16_t, uint16_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -6928,7 +7135,7 @@ Functions: **113**
 
 ### `lower_cell`
 
-- Location: `src/ui_dashboard.c:213`
+- Location: `src/ui_dashboard.c:214`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, const char *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6937,7 +7144,7 @@ Functions: **113**
 
 ### `temperature_value`
 
-- Location: `src/ui_dashboard.c:229`
+- Location: `src/ui_dashboard.c:230`
 - Linkage: `static`
 - Type: `void (const bafang_telemetry_t *, bool, char *, const char **)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6946,7 +7153,7 @@ Functions: **113**
 
 ### `selected_motor`
 
-- Location: `src/ui_dashboard.c:240`
+- Location: `src/ui_dashboard.c:241`
 - Linkage: `static`
 - Type: `bool (const dpc245_app_t *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6955,7 +7162,7 @@ Functions: **113**
 
 ### `ui_dashboard_lower_pair_text`
 
-- Location: `src/ui_dashboard.c:245`
+- Location: `src/ui_dashboard.c:246`
 - Linkage: `global`
 - Type: `void (const dpc245_app_t *, const bafang_telemetry_t *, uint8_t, uint32_t, char *, char *, const char **, const char **, const char **, const char **)`
 - Responsibility: Public function of the ui_dashboard module.
@@ -6964,7 +7171,7 @@ Functions: **113**
 
 ### `soc_style`
 
-- Location: `src/ui_dashboard.c:277`
+- Location: `src/ui_dashboard.c:278`
 - Linkage: `static`
 - Type: `soc_style_t (uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6973,7 +7180,7 @@ Functions: **113**
 
 ### `soc_blink_on`
 
-- Location: `src/ui_dashboard.c:282`
+- Location: `src/ui_dashboard.c:283`
 - Linkage: `static`
 - Type: `bool (soc_style_t, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6982,7 +7189,7 @@ Functions: **113**
 
 ### `round_inset`
 
-- Location: `src/ui_dashboard.c:283`
+- Location: `src/ui_dashboard.c:284`
 - Linkage: `static`
 - Type: `uint8_t (uint8_t, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -6991,7 +7198,7 @@ Functions: **113**
 
 ### `round_rect`
 
-- Location: `src/ui_dashboard.c:293`
+- Location: `src/ui_dashboard.c:294`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, uint16_t, uint16_t, uint8_t, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7000,7 +7207,7 @@ Functions: **113**
 
 ### `badge_glyph`
 
-- Location: `src/ui_dashboard.c:301`
+- Location: `src/ui_dashboard.c:302`
 - Linkage: `static`
 - Type: `const ui_font1_glyph_t *(const ui_font1_t *, char)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7009,7 +7216,7 @@ Functions: **113**
 
 ### `badge_ink_left`
 
-- Location: `src/ui_dashboard.c:306`
+- Location: `src/ui_dashboard.c:307`
 - Linkage: `static`
 - Type: `uint16_t (const ui_font1_t *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7018,7 +7225,7 @@ Functions: **113**
 
 ### `badge_ink_top`
 
-- Location: `src/ui_dashboard.c:319`
+- Location: `src/ui_dashboard.c:320`
 - Linkage: `static`
 - Type: `int (const ui_font1_t *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7027,7 +7234,7 @@ Functions: **113**
 
 ### `draw_battery_bar`
 
-- Location: `src/ui_dashboard.c:335`
+- Location: `src/ui_dashboard.c:336`
 - Linkage: `static`
 - Type: `void (const bafang_telemetry_t *, bool, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7036,7 +7243,7 @@ Functions: **113**
 
 ### `draw_battery_widget`
 
-- Location: `src/ui_dashboard.c:355`
+- Location: `src/ui_dashboard.c:356`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const bafang_telemetry_t *, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7045,7 +7252,7 @@ Functions: **113**
 
 ### `draw_power_graph`
 
-- Location: `src/ui_dashboard.c:399`
+- Location: `src/ui_dashboard.c:400`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7054,7 +7261,7 @@ Functions: **113**
 
 ### `draw_status_glyph`
 
-- Location: `src/ui_dashboard.c:423`
+- Location: `src/ui_dashboard.c:424`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, const uint32_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7063,7 +7270,7 @@ Functions: **113**
 
 ### `draw_status_icons`
 
-- Location: `src/ui_dashboard.c:434`
+- Location: `src/ui_dashboard.c:435`
 - Linkage: `static`
 - Type: `void (const dpc245_ui_status_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7072,7 +7279,7 @@ Functions: **113**
 
 ### `draw_lower_panel`
 
-- Location: `src/ui_dashboard.c:442`
+- Location: `src/ui_dashboard.c:443`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const bafang_telemetry_t *, bool, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7081,7 +7288,7 @@ Functions: **113**
 
 ### `draw_mode_badge`
 
-- Location: `src/ui_dashboard.c:451`
+- Location: `src/ui_dashboard.c:452`
 - Linkage: `static`
 - Type: `void (uint8_t, bool, bool, uint16_t, boost_view_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7090,7 +7297,7 @@ Functions: **113**
 
 ### `speed_glyph`
 
-- Location: `src/ui_dashboard.c:500`
+- Location: `src/ui_dashboard.c:501`
 - Linkage: `static`
 - Type: `const ui_font1_glyph_t *(const ui_font1_t *, char)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7099,7 +7306,7 @@ Functions: **113**
 
 ### `draw_speed_digit`
 
-- Location: `src/ui_dashboard.c:504`
+- Location: `src/ui_dashboard.c:505`
 - Linkage: `static`
 - Type: `void (const ui_font1_t *, char, uint16_t, uint16_t, uint16_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7108,7 +7315,7 @@ Functions: **113**
 
 ### `draw_speed`
 
-- Location: `src/ui_dashboard.c:513`
+- Location: `src/ui_dashboard.c:514`
 - Linkage: `static`
 - Type: `void (uint32_t, uint16_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7117,7 +7324,7 @@ Functions: **113**
 
 ### `draw_dashboard`
 
-- Location: `src/ui_dashboard.c:532`
+- Location: `src/ui_dashboard.c:533`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, const dpc245_ui_status_t *, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7126,7 +7333,7 @@ Functions: **113**
 
 ### `theme_clear_regions`
 
-- Location: `src/ui_dashboard.c:579`
+- Location: `src/ui_dashboard.c:580`
 - Linkage: `static`
 - Type: `void (const theme_region_t *, size_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7135,7 +7342,7 @@ Functions: **113**
 
 ### `power_zone_pct`
 
-- Location: `src/ui_dashboard.c:583`
+- Location: `src/ui_dashboard.c:584`
 - Linkage: `static`
 - Type: `uint16_t (uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7144,7 +7351,7 @@ Functions: **113**
 
 ### `power_pct`
 
-- Location: `src/ui_dashboard.c:589`
+- Location: `src/ui_dashboard.c:590`
 - Linkage: `static`
 - Type: `uint8_t (const dpc245_app_t *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7153,7 +7360,7 @@ Functions: **113**
 
 ### `theme_mode_colour`
 
-- Location: `src/ui_dashboard.c:594`
+- Location: `src/ui_dashboard.c:595`
 - Linkage: `static`
 - Type: `uint16_t (const dpc245_app_t *, const bafang_telemetry_t *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7162,7 +7369,7 @@ Functions: **113**
 
 ### `theme_mode_name`
 
-- Location: `src/ui_dashboard.c:599`
+- Location: `src/ui_dashboard.c:600`
 - Linkage: `static`
 - Type: `const char *(const dpc245_app_t *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7171,7 +7378,7 @@ Functions: **113**
 
 ### `theme_mode_letter`
 
-- Location: `src/ui_dashboard.c:604`
+- Location: `src/ui_dashboard.c:605`
 - Linkage: `static`
 - Type: `char (const dpc245_app_t *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7180,7 +7387,7 @@ Functions: **113**
 
 ### `theme_speed_cell`
 
-- Location: `src/ui_dashboard.c:609`
+- Location: `src/ui_dashboard.c:610`
 - Linkage: `static`
 - Type: `void (const ui_font1_t *, char, uint16_t, uint16_t, int, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7189,7 +7396,7 @@ Functions: **113**
 
 ### `theme_speed`
 
-- Location: `src/ui_dashboard.c:616`
+- Location: `src/ui_dashboard.c:617`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const bafang_telemetry_t *, uint16_t, int, int)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7198,7 +7405,7 @@ Functions: **113**
 
 ### `theme_isqrt`
 
-- Location: `src/ui_dashboard.c:629`
+- Location: `src/ui_dashboard.c:630`
 - Linkage: `static`
 - Type: `uint16_t (uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7207,7 +7414,7 @@ Functions: **113**
 
 ### `theme_pair`
 
-- Location: `src/ui_dashboard.c:635`
+- Location: `src/ui_dashboard.c:636`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const bafang_telemetry_t *, uint32_t, char *, char *, const char **, const char **, const char **, const char **)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7216,7 +7423,7 @@ Functions: **113**
 
 ### `theme_right_text`
 
-- Location: `src/ui_dashboard.c:639`
+- Location: `src/ui_dashboard.c:640`
 - Linkage: `static`
 - Type: `void (const char *, const ui_font1_t *, uint16_t, int, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7225,7 +7432,7 @@ Functions: **113**
 
 ### `arc_tile`
 
-- Location: `src/ui_dashboard.c:643`
+- Location: `src/ui_dashboard.c:644`
 - Linkage: `static`
 - Type: `void (bool, const char *, const char *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7234,7 +7441,7 @@ Functions: **113**
 
 ### `arc_speed_cell`
 
-- Location: `src/ui_dashboard.c:655`
+- Location: `src/ui_dashboard.c:656`
 - Linkage: `static`
 - Type: `void (const ui_font1_t *, char, uint16_t, uint16_t, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7243,7 +7450,7 @@ Functions: **113**
 
 ### `theme_speed_arc`
 
-- Location: `src/ui_dashboard.c:659`
+- Location: `src/ui_dashboard.c:660`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const bafang_telemetry_t *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7252,7 +7459,7 @@ Functions: **113**
 
 ### `theme_arc_speed_frame`
 
-- Location: `src/ui_dashboard.c:673`
+- Location: `src/ui_dashboard.c:674`
 - Linkage: `static`
 - Type: `void (bool)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7261,7 +7468,7 @@ Functions: **113**
 
 ### `theme_status`
 
-- Location: `src/ui_dashboard.c:686`
+- Location: `src/ui_dashboard.c:687`
 - Linkage: `static`
 - Type: `void (const dpc245_ui_status_t *, bool)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7270,7 +7477,7 @@ Functions: **113**
 
 ### `theme_soc_text`
 
-- Location: `src/ui_dashboard.c:692`
+- Location: `src/ui_dashboard.c:693`
 - Linkage: `static`
 - Type: `void (const bafang_telemetry_t *, char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7279,7 +7486,7 @@ Functions: **113**
 
 ### `theme_banner`
 
-- Location: `src/ui_dashboard.c:697`
+- Location: `src/ui_dashboard.c:698`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, uint16_t, uint16_t, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7288,7 +7495,7 @@ Functions: **113**
 
 ### `draw_arc`
 
-- Location: `src/ui_dashboard.c:703`
+- Location: `src/ui_dashboard.c:704`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, const dpc245_ui_status_t *, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7297,7 +7504,7 @@ Functions: **113**
 
 ### `draw_wedge`
 
-- Location: `src/ui_dashboard.c:755`
+- Location: `src/ui_dashboard.c:756`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, const dpc245_ui_status_t *, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7306,7 +7513,7 @@ Functions: **113**
 
 ### `draw_menu`
 
-- Location: `src/ui_dashboard.c:822`
+- Location: `src/ui_dashboard.c:823`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const char *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7315,7 +7522,7 @@ Functions: **113**
 
 ### `draw_edit`
 
-- Location: `src/ui_dashboard.c:843`
+- Location: `src/ui_dashboard.c:844`
 - Linkage: `static`
 - Type: `void (const char *, const char *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7324,7 +7531,7 @@ Functions: **113**
 
 ### `draw_edit_num`
 
-- Location: `src/ui_dashboard.c:846`
+- Location: `src/ui_dashboard.c:847`
 - Linkage: `static`
 - Type: `void (const char *, uint32_t, const char *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7333,7 +7540,7 @@ Functions: **113**
 
 ### `draw_hmi_info`
 
-- Location: `src/ui_dashboard.c:853`
+- Location: `src/ui_dashboard.c:854`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const dpc245_hwinfo_t *, uint8_t, bool, bool)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7342,7 +7549,7 @@ Functions: **113**
 
 ### `draw_wheel`
 
-- Location: `src/ui_dashboard.c:869`
+- Location: `src/ui_dashboard.c:870`
 - Linkage: `static`
 - Type: `void (const evist_can_router_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7351,7 +7558,7 @@ Functions: **113**
 
 ### `draw_speed_limit`
 
-- Location: `src/ui_dashboard.c:875`
+- Location: `src/ui_dashboard.c:876`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7360,7 +7567,7 @@ Functions: **113**
 
 ### `value_text`
 
-- Location: `src/ui_dashboard.c:878`
+- Location: `src/ui_dashboard.c:879`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7369,7 +7576,7 @@ Functions: **113**
 
 ### `raw4_le`
 
-- Location: `src/ui_dashboard.c:883`
+- Location: `src/ui_dashboard.c:884`
 - Linkage: `static`
 - Type: `uint32_t (const uint8_t *, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7378,7 +7585,7 @@ Functions: **113**
 
 ### `draw_page_no`
 
-- Location: `src/ui_dashboard.c:887`
+- Location: `src/ui_dashboard.c:888`
 - Linkage: `static`
 - Type: `void (uint8_t, size_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7387,7 +7594,7 @@ Functions: **113**
 
 ### `draw_battery`
 
-- Location: `src/ui_dashboard.c:893`
+- Location: `src/ui_dashboard.c:894`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7396,7 +7603,7 @@ Functions: **113**
 
 ### `draw_controller`
 
-- Location: `src/ui_dashboard.c:936`
+- Location: `src/ui_dashboard.c:937`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7405,7 +7612,7 @@ Functions: **113**
 
 ### `draw_sensor`
 
-- Location: `src/ui_dashboard.c:958`
+- Location: `src/ui_dashboard.c:959`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, const dpc245_adc_snapshot_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7414,7 +7621,7 @@ Functions: **113**
 
 ### `draw_errors`
 
-- Location: `src/ui_dashboard.c:977`
+- Location: `src/ui_dashboard.c:978`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7423,25 +7630,34 @@ Functions: **113**
 
 ### `draw_trip_reset`
 
-- Location: `src/ui_dashboard.c:995`
+- Location: `src/ui_dashboard.c:996`
 - Linkage: `static`
 - Type: `void (void)`
 - Responsibility: Drawing routine in the ui_dashboard module.
 - Direct callers: `ui_dashboard_draw_view`
 - Direct callees: `m_text`, `title`
 
+### `adv_row_ink`
+
+- Location: `src/ui_dashboard.c:1007`
+- Linkage: `static`
+- Type: `void (uint16_t, const char *, const char *, bool, bool, uint16_t)`
+- Responsibility: Internal helper of the ui_dashboard module.
+- Direct callers: `adv_row`, `draw_setup`
+- Direct callees: `dpc245_lcd_fill_rect`, `m_text`, `ui_font1_width`
+
 ### `adv_row`
 
-- Location: `src/ui_dashboard.c:1005`
+- Location: `src/ui_dashboard.c:1033`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, const char *, bool, bool)`
 - Responsibility: Internal helper of the ui_dashboard module.
 - Direct callers: `draw_adv_assist`, `draw_adv_wheel`, `draw_advanced`, `draw_setup`
-- Direct callees: `dpc245_lcd_fill_rect`, `m_text`, `ui_font1_width`
+- Direct callees: `adv_row_ink`
 
 ### `adv_u16`
 
-- Location: `src/ui_dashboard.c:1031`
+- Location: `src/ui_dashboard.c:1039`
 - Linkage: `static`
 - Type: `void (char *, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7450,7 +7666,7 @@ Functions: **113**
 
 ### `adv_centi`
 
-- Location: `src/ui_dashboard.c:1033`
+- Location: `src/ui_dashboard.c:1041`
 - Linkage: `static`
 - Type: `void (char *, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7459,16 +7675,16 @@ Functions: **113**
 
 ### `adv_ah`
 
-- Location: `src/ui_dashboard.c:1038`
+- Location: `src/ui_dashboard.c:1046`
 - Linkage: `static`
 - Type: `void (char *, uint16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
-- Direct callers: `draw_setup`
+- Direct callers: `draw_setup`, `setup_boost`
 - Direct callees: `fmt_u32_5`
 
 ### `adv_status_or_footer`
 
-- Location: `src/ui_dashboard.c:1043`
+- Location: `src/ui_dashboard.c:1051`
 - Linkage: `static`
 - Type: `void (const evist_advanced_t *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7477,7 +7693,7 @@ Functions: **113**
 
 ### `setup_status_or_footer`
 
-- Location: `src/ui_dashboard.c:1046`
+- Location: `src/ui_dashboard.c:1054`
 - Linkage: `static`
 - Type: `void (const bike_setup_t *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7486,7 +7702,7 @@ Functions: **113**
 
 ### `draw_adv_wheel`
 
-- Location: `src/ui_dashboard.c:1049`
+- Location: `src/ui_dashboard.c:1057`
 - Linkage: `static`
 - Type: `void (const evist_advanced_t *, bool)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7495,7 +7711,7 @@ Functions: **113**
 
 ### `draw_adv_assist`
 
-- Location: `src/ui_dashboard.c:1063`
+- Location: `src/ui_dashboard.c:1071`
 - Linkage: `static`
 - Type: `void (const evist_advanced_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7504,7 +7720,7 @@ Functions: **113**
 
 ### `diag_u32`
 
-- Location: `src/ui_dashboard.c:1090`
+- Location: `src/ui_dashboard.c:1098`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, bool, uint32_t, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7513,7 +7729,7 @@ Functions: **113**
 
 ### `diag_i32`
 
-- Location: `src/ui_dashboard.c:1093`
+- Location: `src/ui_dashboard.c:1101`
 - Linkage: `static`
 - Type: `void (uint16_t, const char *, bool, int32_t, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7522,7 +7738,7 @@ Functions: **113**
 
 ### `diag_append`
 
-- Location: `src/ui_dashboard.c:1096`
+- Location: `src/ui_dashboard.c:1104`
 - Linkage: `static`
 - Type: `void (char *, unsigned int *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7531,7 +7747,7 @@ Functions: **113**
 
 ### `diag_number`
 
-- Location: `src/ui_dashboard.c:1100`
+- Location: `src/ui_dashboard.c:1108`
 - Linkage: `static`
 - Type: `void (char *, unsigned int *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7540,7 +7756,7 @@ Functions: **113**
 
 ### `diag_elapsed_ms`
 
-- Location: `src/ui_dashboard.c:1106`
+- Location: `src/ui_dashboard.c:1114`
 - Linkage: `static`
 - Type: `void (char *, unsigned int *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7549,7 +7765,7 @@ Functions: **113**
 
 ### `diag_signed`
 
-- Location: `src/ui_dashboard.c:1110`
+- Location: `src/ui_dashboard.c:1118`
 - Linkage: `static`
 - Type: `void (char *, unsigned int *, int16_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7558,7 +7774,7 @@ Functions: **113**
 
 ### `diag_hex_byte`
 
-- Location: `src/ui_dashboard.c:1114`
+- Location: `src/ui_dashboard.c:1122`
 - Linkage: `static`
 - Type: `void (char *, unsigned int *, uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7567,7 +7783,7 @@ Functions: **113**
 
 ### `diag_sources`
 
-- Location: `src/ui_dashboard.c:1118`
+- Location: `src/ui_dashboard.c:1126`
 - Linkage: `static`
 - Type: `const char *(uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7576,7 +7792,7 @@ Functions: **113**
 
 ### `diag_stage`
 
-- Location: `src/ui_dashboard.c:1126`
+- Location: `src/ui_dashboard.c:1134`
 - Linkage: `static`
 - Type: `void (uint16_t, uint16_t, const char *, uint32_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7585,7 +7801,7 @@ Functions: **113**
 
 ### `ble_reject_text`
 
-- Location: `src/ui_dashboard.c:1131`
+- Location: `src/ui_dashboard.c:1139`
 - Linkage: `static`
 - Type: `const char *(uint8_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7594,7 +7810,7 @@ Functions: **113**
 
 ### `diag_result_text`
 
-- Location: `src/ui_dashboard.c:1142`
+- Location: `src/ui_dashboard.c:1150`
 - Linkage: `static`
 - Type: `const char *(evist_txn_result_t)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7603,7 +7819,7 @@ Functions: **113**
 
 ### `diag_live_source`
 
-- Location: `src/ui_dashboard.c:1151`
+- Location: `src/ui_dashboard.c:1159`
 - Linkage: `static`
 - Type: `void (uint16_t, const dpc245_temp_live_source_t *, bool, int16_t, const char *, const char *, const char *)`
 - Responsibility: Internal helper of the ui_dashboard module.
@@ -7612,7 +7828,7 @@ Functions: **113**
 
 ### `draw_adv_diag`
 
-- Location: `src/ui_dashboard.c:1173`
+- Location: `src/ui_dashboard.c:1181`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, uint8_t, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7621,25 +7837,34 @@ Functions: **113**
 
 ### `draw_advanced`
 
-- Location: `src/ui_dashboard.c:1313`
+- Location: `src/ui_dashboard.c:1321`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
 - Direct callers: `ui_dashboard_draw_view`
 - Direct callees: `adv_row`, `adv_status_or_footer`, `adv_u16`, `draw_adv_assist`, `draw_adv_diag`, `draw_adv_wheel`, `evist_advanced_menu_label`, `evist_advanced_row_count`, `evist_advanced_screen_title`, `evist_assist_level_slot`, `fmt_u32_5`, `footer`, `m_text`, `ride_speed_text`, `title`, `ui_dashboard_temp_limit_text`, `ui_font1_text`
 
+### `setup_boost`
+
+- Location: `src/ui_dashboard.c:1421`
+- Linkage: `static`
+- Type: `const char *(const bike_setup_t *, char *)`
+- Responsibility: Internal helper of the ui_dashboard module.
+- Direct callers: `draw_setup`
+- Direct callees: `adv_ah`
+
 ### `draw_setup`
 
-- Location: `src/ui_dashboard.c:1412`
+- Location: `src/ui_dashboard.c:1427`
 - Linkage: `static`
 - Type: `void (const dpc245_app_t *, uint32_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
 - Direct callers: `ui_dashboard_draw_view`
-- Direct callees: `adv_ah`, `adv_centi`, `adv_row`, `adv_u16`, `bike_setup_block_text`, `bike_setup_cal_live`, `bike_setup_hold_progress`, `bike_setup_result_left`, `bike_setup_result_text`, `bike_setup_title`, `bike_setup_verdict`, `dpc245_lcd_fill_rect`, `footer`, `m_text`, `setup_status_or_footer`, `title`, `ui_font1_width`
+- Direct callees: `adv_ah`, `adv_centi`, `adv_row`, `adv_row_ink`, `adv_u16`, `bike_setup_block_text`, `bike_setup_cal_live`, `bike_setup_hold_progress`, `bike_setup_result_left`, `bike_setup_result_text`, `bike_setup_summary_values`, `bike_setup_title`, `bike_setup_verdict`, `dpc245_lcd_fill_rect`, `footer`, `m_text`, `setup_boost`, `setup_status_or_footer`, `title`, `ui_font1_width`
 
 ### `ui_dashboard_draw_view`
 
-- Location: `src/ui_dashboard.c:1545`
+- Location: `src/ui_dashboard.c:1565`
 - Linkage: `global`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, const dpc245_adc_snapshot_t *, const dpc245_hwinfo_t *, uint8_t, bool, bool, bool, uint32_t, const dpc245_ui_status_t *, boost_view_t)`
 - Responsibility: Drawing routine in the ui_dashboard module.
@@ -7648,7 +7873,7 @@ Functions: **113**
 
 ### `ui_dashboard_draw`
 
-- Location: `src/ui_dashboard.c:1586`
+- Location: `src/ui_dashboard.c:1606`
 - Linkage: `global`
 - Type: `void (const dpc245_app_t *, const evist_can_router_t *, const dpc245_adc_snapshot_t *, const dpc245_hwinfo_t *, uint8_t, bool, bool, bool, uint32_t, const dpc245_ui_status_t *)`
 - Responsibility: Drawing routine in the ui_dashboard module.

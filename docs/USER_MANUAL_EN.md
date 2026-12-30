@@ -2,13 +2,13 @@
 
 ## User Manual and Complete Menu Reference
 
-**Reference firmware:** EVistDrive HMI **10.39**.
+**Reference firmware:** EVistDrive HMI **10.40**.
 
 **Interface language:** English. This manual preserves the exact option names displayed on the device.
 
 **Intended audience:** Riders using a Bafang DPC245 V3 or V2 display running EVistDrive HMI firmware. Operation is the same; on V2 the Bluetooth phone connection is not supported yet.
 
-> **Important:** Functions from 10.32–10.39 were checked with host tests and the simulator. Version 10.39 has not yet been confirmed on a display. Controllers can behave differently. Use `OFFROAD` in accordance with the law.
+> **Important:** Functions from 10.32–10.40 were checked with host tests and the simulator. Version 10.40 has not yet been confirmed on a display. Controllers can behave differently. Use `OFFROAD` in accordance with the law.
 
 ## What is new since 10.31
 
@@ -356,7 +356,7 @@ Choose the profile matching the actual motor firmware and select `SAVE`. Do not 
 
 | Option | Meaning | Range |
 |---|---|---|
-| `MAX SPEED` | Speed limit stored in the controller | Locked to the configured LEGAL limit in `LEGAL`; adjustable from the LEGAL limit up to 70 km/h in `OFFROAD`, step 0.5 km/h |
+| `MAX SPEED` | Speed limit stored in the controller | Locked to the configured LEGAL limit in `LEGAL`; adjustable from the LEGAL limit up to 70 km/h (`EVISTDRIVE`: 60 km/h) in `OFFROAD`, step 0.5 km/h |
 | `CIRC MM` | Wheel circumference | 500–3000 mm, step 10 mm |
 | `DIAMETER` | Wheel size category | `KEEP`, `20"`, `24"`, `26"`, `27.5"`, `28"`, `29"` |
 | `SAVE` | Save the complete set to the controller | — |
@@ -375,7 +375,7 @@ Choose the profile matching the actual motor firmware and select `SAVE`. Do not 
 | `DEFAULT` | `LEGAL`, `OFFROAD` | Stored baseline riding mode |
 | `AFTER START` | `LAST`, `LEGAL`, `OFFROAD` | Mode selected after restarting |
 | `LEGAL SPEED` | 15.0–32.0 km/h, step 0.5 km/h | Configurable speed limit for `LEGAL` |
-| `OFFRD SPD` | Configured `LEGAL SPEED` up to 70.0 km/h, step 0.5 km/h | Speed limit for `OFFROAD` |
+| `OFFRD SPD` | Configured `LEGAL SPEED` up to 70.0 km/h (`EVISTDRIVE`: 60.0 km/h), step 0.5 km/h | Speed limit for `OFFROAD` |
 | `SAVE` / `BACK` | — | Save / cancel |
 
 **Defaults:** `DEFAULT = LEGAL`, `AFTER START = LEGAL`, `LEGAL SPEED` = 25.0 km/h and `OFFRD SPD` = 40.0 km/h. `LAST` restores the previously selected mode recorded in the configuration.
@@ -425,9 +425,11 @@ Open `SETTING → SETUP`. `MOTOR CALIBRATION`, `ALL SETTINGS` and `BACK` are ava
 
 ### BIKE SETUP and BATTERY SETUP
 
-`BIKE SETUP` guides you through wheel settings, battery settings, a summary and position sensor calibration. `BATTERY SETUP` changes only battery settings. Choose `TYPE`, `CAPACITY AH` (1–60 Ah) and `MAX CURRENT A` (1–40 A). Select `NEXT`, check `SUMMARY / SAVE`, then select `SAVE`. If saving fails, the values remain available for retry.
+`BIKE SETUP` guides you through wheel settings, battery settings, a summary and position sensor calibration. `BATTERY SETUP` changes only battery settings. Choose `TYPE`, `CAPACITY AH` (1–60 Ah), `MAX CURRENT A` (1–40 A) and `BOOST EXTRA A`. Select `NEXT`, check `SUMMARY / SAVE`, then select `SAVE`. If saving fails, the values remain available for retry.
 
-Choose the preset matching your battery: `36 V / 10S`, `40 V / 11S`, `48 V / 13S` or `52 V / 14S`. Each sets nominal, maximum and cutoff voltage. `CUSTOM / KEEP VOLTAGES` keeps the existing voltage fields. Check the voltage on the battery label: a wrong choice can discharge it too far. `MAX CURRENT A` must not exceed the current allowed by the battery and its protection circuit (BMS).
+Choose the preset matching your battery: `36 V / 10S`, `40 V / 11S`, `43 V / 12S`, `48 V / 13S` or `52 V / 14S`. Each sets nominal, maximum and cutoff voltage. `CUSTOM / KEEP VOLTAGES` keeps the existing voltage fields. Check the voltage on the battery label: a wrong choice can discharge it too far. `MAX CURRENT A` must not exceed the current allowed by the battery and its protection circuit (BMS).
+
+`BOOST EXTRA A` (0–20 A, step 0.5 A) sets how far the current may rise above `MAX CURRENT A` during Boost. The motor never exceeds 40 A in total. The battery and BMS must allow the sum of both values. EVistDrive motor firmware 0.801 or newer is needed. A grey row with `OLD FW` means older motor firmware and `NO REPLY` means no answer; `POWER` asks the motor again. `BATTERY OK, BOOST FAILED` means the battery is stored but the extra current is not; select `SAVE` again. `VERIFIED` appears only when the motor has stored the value permanently. With `BOOST NOT STORED, KEEP ON`, do not switch the bike off and select `SAVE` again at standstill. `UNPLUG TOOL, SAVE AGAIN` means that a connected service tool was also talking to the motor during the save and the value may not be stored: unplug it, wait 3 seconds and save again. Do not change settings in the display and in such a tool at the same time.
 
 `SETUP NEEDED` can appear when the motor reports unconfigured settings or rejected position sensor data. Press `POWER` to start the offered setup or calibration, or `UP`/`DOWN` to skip.
 
@@ -614,7 +616,7 @@ Temperature warnings are **informational**. In this version, the HMI warning mec
 
 ## 13. Documentation sources and verification
 
-Functions from 10.32–10.39 were checked with host tests and the simulator. Version 10.39 has not yet been confirmed on a display. Operation depends on controller compatibility.
+Functions from 10.32–10.40 were checked with host tests and the simulator. Version 10.40 has not yet been confirmed on a display. Operation depends on controller compatibility.
 
 Still to be confirmed on a display: `AUTO OFF`, the direction of the `ACCELERATION` scale, how `LEVEL` affects brightness, and RIDE settings with a specific controller.
 

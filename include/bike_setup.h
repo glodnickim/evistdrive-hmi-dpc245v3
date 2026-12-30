@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef enum { BIKE_BATTERY_36, BIKE_BATTERY_40, BIKE_BATTERY_48, BIKE_BATTERY_52, BIKE_BATTERY_CUSTOM } bike_battery_preset_t;
+typedef enum { BIKE_BATTERY_36, BIKE_BATTERY_40, BIKE_BATTERY_43, BIKE_BATTERY_48, BIKE_BATTERY_52, BIKE_BATTERY_CUSTOM } bike_battery_preset_t;
 
 /* Preserve all unrelated P1 fields. Custom preserves the existing voltage fields.
  * Returns false without modifying the block on invalid input. */
@@ -21,9 +21,12 @@ typedef enum { BIKE_CAL_BLOCK_NONE, BIKE_CAL_BLOCK_WHEEL, BIKE_CAL_BLOCK_CRANK,
 typedef enum { BIKE_KEY_NEXT, BIKE_KEY_UP, BIKE_KEY_DOWN, BIKE_KEY_BACK } bike_setup_key_t;
 typedef enum { BIKE_REQ_NONE, BIKE_REQ_READ_P1, BIKE_REQ_WRITE_WHEEL,
     BIKE_REQ_WRITE_P1, BIKE_REQ_CAL_START, BIKE_REQ_CAL_REPORT,
-    BIKE_REQ_CANCEL_LEVEL, BIKE_REQ_TORQUE_ZERO, BIKE_REQ_REFRESH_P1 } bike_setup_request_t;
+    BIKE_REQ_CANCEL_LEVEL, BIKE_REQ_TORQUE_ZERO, BIKE_REQ_REFRESH_P1,
+    BIKE_REQ_READ_BOOST, BIKE_REQ_WRITE_BOOST } bike_setup_request_t;
 enum { BIKE_BATTERY_ROW_TYPE = 0, BIKE_BATTERY_ROW_CAPACITY, BIKE_BATTERY_ROW_CURRENT,
-       BIKE_BATTERY_ROW_NEXT, BIKE_BATTERY_ROW_BACK, BIKE_BATTERY_ROWS };
+       BIKE_BATTERY_ROW_BOOST, BIKE_BATTERY_ROW_NEXT, BIKE_BATTERY_ROW_BACK, BIKE_BATTERY_ROWS };
+/* Whether the extra battery current in Boost can be set on this motor. */
+typedef enum { BIKE_BOOST_UNKNOWN, BIKE_BOOST_READY, BIKE_BOOST_OLD_MOTOR, BIKE_BOOST_NO_REPLY } bike_boost_state_t;
 enum { BIKE_CAL_ROW_START = 0, BIKE_CAL_ROW_SKIP, BIKE_CAL_ROWS };
 
 typedef struct {
@@ -35,6 +38,12 @@ typedef struct {
     bool repeat_active; /* transient: repeat steps clamp instead of wrapping */
     uint8_t p1[64], current_a, reason, stage;
     uint16_t capacity_mah;
+    bike_boost_state_t boost_state;
+    uint8_t boost_extra, boost_saved; /* 0.1 A above current_a while Boost runs; as edited / in the motor */
+    uint8_t boost_checks;   /* questions left whether the motor has stored the new value */
+    uint32_t boost_check_ms;
+    uint32_t boost_tool_mark; /* boost_tool_frames() when the write started */
+    bool boost_tool;        /* the value was not written: a service tool is talking */
     bool basic_calibration, start_accepted, stopped;
     uint32_t stopped_ms;
     bool stop_sent, stop_report;
@@ -67,6 +76,8 @@ bike_cal_verdict_t bike_setup_verdict(const bike_setup_t *s);
 const char *bike_setup_result_text(const bike_setup_t *s);
 /* Seconds until the result screen closes by itself. */
 uint8_t bike_setup_result_left(const bike_setup_t *s, uint32_t now);
+/* SUMMARY: read-only value rows before SAVE and BACK. */
+uint8_t bike_setup_summary_values(const bike_setup_t *s);
 const char *bike_setup_title(bike_setup_step_t step);
 
 #endif

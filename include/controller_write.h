@@ -56,6 +56,7 @@ typedef enum {
     EVIST_TXN_WRITE_APP_P0,
     EVIST_TXN_WRITE_APP_P2,
     EVIST_TXN_READ_START_ANGLE, EVIST_TXN_READ_BOOST, EVIST_TXN_WRITE_BOOST,
+    EVIST_TXN_READ_BOOST_EXTRA, EVIST_TXN_WRITE_BOOST_EXTRA,
     EVIST_TXN_CAL_START, EVIST_TXN_CAL_REPORT, EVIST_TXN_TORQUE_ZERO
 } evist_txn_kind_t;
 
@@ -68,7 +69,8 @@ typedef enum {
     EVIST_TXN_MISMATCH,
     EVIST_TXN_NACK,
     EVIST_TXN_REJECTED,
-    EVIST_TXN_NOT_SENT
+    EVIST_TXN_NOT_SENT,
+    EVIST_TXN_TOOL_ACTIVE /* another service tool talks to the controller */
 } evist_txn_result_t;
 
 typedef enum {
@@ -100,7 +102,7 @@ typedef struct {
     uint8_t error_len;
     uint32_t final_frame_ms;
     uint8_t p0_read_flag;       /* P0[63] is a flag: written and compared as read */
-    uint8_t boost_flags, boost_seconds;
+    uint8_t boost_flags, boost_seconds, boost_extra;
     uint8_t cal_requester;
     uint32_t due_ms;
     uint8_t expected[64];
@@ -128,10 +130,18 @@ bool evist_ctrl_txn_read_accel_p2(evist_ctrl_txn_t *t, uint32_t now_ms);
 bool evist_ctrl_txn_read_boost(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now_ms);
 bool evist_ctrl_txn_write_boost(evist_ctrl_txn_t *t, evist_firmware_profile_t profile,
                                  uint8_t flags, uint8_t seconds, uint32_t now_ms);
+/* Extra battery current in Boost, 0.1 A above the normal limit. Asked as a service tool (node 5):
+ * the motor shows this value only to a tool. An older motor answers with version 1 in data[0];
+ * the read then ends OK and the write is refused. */
+bool evist_ctrl_txn_read_boost_extra(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now_ms);
+bool evist_ctrl_txn_write_boost_extra(evist_ctrl_txn_t *t, evist_firmware_profile_t profile,
+                                      uint8_t extra_deciamp, uint32_t now_ms);
 bool evist_ctrl_txn_read_start_angle(evist_ctrl_txn_t *t, uint32_t now_ms);
 bool evist_ctrl_txn_write_assist(evist_ctrl_txn_t *t, const uint8_t block[64],
                                  evist_firmware_profile_t profile, uint32_t now_ms);
 /* Phone and menu block writes share the timed long-write sender. */
+bool evist_ctrl_txn_write_battery(evist_ctrl_txn_t *t, const uint8_t block[64],
+                                  evist_firmware_profile_t profile, uint32_t now_ms);
 bool evist_ctrl_txn_write_app_p1(evist_ctrl_txn_t *t, const uint8_t block[64],
                                  evist_firmware_profile_t profile, uint32_t now_ms);
 bool evist_ctrl_txn_write_app_p0(evist_ctrl_txn_t *t, const uint8_t block[64],

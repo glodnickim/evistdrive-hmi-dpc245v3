@@ -241,6 +241,8 @@ const char *dpc245_app_theme_row_value(const dpc245_app_t *c, uint8_t theme);
 bool dpc245_app_take_preferences_dirty(dpc245_app_t *c, evist_preferences_t *out);
 void dpc245_app_set_ride(dpc245_app_t *c,const evist_ride_cfg_t *cfg);
 bool dpc245_app_take_ride_cfg_dirty(dpc245_app_t *c,evist_ride_cfg_t *out);
+/* A stored OFFROAD speed above what the selected motor takes is sent as that motor's maximum. */
+uint16_t dpc245_app_motor_speed(const dpc245_app_t *c, uint16_t x100);
 bool dpc245_app_take_ride_apply(dpc245_app_t *c,uint16_t *target);
 void dpc245_app_ride_applied(dpc245_app_t *c,const evist_ride_apply_t *result);
 void dpc245_app_ride_wheel_verified(dpc245_app_t *c,const uint8_t data[64]);

@@ -2,20 +2,34 @@
 #include "bike_setup.h"
 #include "assist_profile.h"
 
+/* 10S/11S/12S/13S/14S: 3.0 V/cell cutoff; 4.2 V/cell plus headroom,
+ * capped at the existing 59 V default. P1 representation and 17 mV
+ * quantization: motor src/parser.c parse_DPparams/parse_MOparams and
+ * inc/config.h CAL_BAT_V. Whole-volt maxima round upward. 12S is 43 V:
+ * the motor counts the cells from the nominal voltage. */
+static const struct { uint8_t nominal, maximum; uint16_t cutoff_mv; } presets[] = {
+    {36u, 44u, 30000u}, {40u, 48u, 33000u}, {43u, 52u, 36000u}, {48u, 56u, 39000u}, {52u, 59u, 42000u}
+};
+static uint16_t preset_cutoff(unsigned preset) {
+    return (uint16_t)((presets[preset].cutoff_mv / 17u) * 17u);
+}
+/* The type whose voltages the motor holds now; anything else is CUSTOM. */
+static bike_battery_preset_t preset_of(const uint8_t p1[64]) {
+    for (unsigned i = 0u; i < sizeof(presets) / sizeof(presets[0]); ++i) {
+        uint16_t cutoff = preset_cutoff(i);
+        if (p1[0] == presets[i].nominal && p1[2] == presets[i].maximum &&
+            p1[3] == (uint8_t)cutoff && p1[4] == (uint8_t)(cutoff >> 8)) return (bike_battery_preset_t)i;
+    }
+    return BIKE_BATTERY_CUSTOM;
+}
+
 bool bike_setup_battery_p1(uint8_t p1[64], bike_battery_preset_t preset,
                            uint16_t capacity_mah, uint8_t current_a) {
-    /* 10S/11S/13S/14S: 3.0 V/cell cutoff; 4.2 V/cell plus headroom,
-     * capped at the existing 59 V default. P1 representation and 17 mV
-     * quantization: motor src/parser.c parse_DPparams/parse_MOparams and
-     * inc/config.h CAL_BAT_V. Whole-volt maxima round upward. */
-    static const struct { uint8_t nominal, maximum; uint16_t cutoff_mv; } presets[] = {
-        {36u, 44u, 30000u}, {40u, 48u, 33000u}, {48u, 56u, 39000u}, {52u, 59u, 42000u}
-    };
     if (!p1 || preset < BIKE_BATTERY_36 || preset > BIKE_BATTERY_CUSTOM ||
         capacity_mah < 1000u || capacity_mah > 60000u || current_a < 1u || current_a > 40u)
         return false;
     if (preset != BIKE_BATTERY_CUSTOM) {
-        uint16_t cutoff = (uint16_t)((presets[preset].cutoff_mv / 17u) * 17u);
+        uint16_t cutoff = preset_cutoff(preset);
         p1[0] = presets[preset].nominal;
         p1[2] = presets[preset].maximum;
         p1[3] = (uint8_t)cutoff;
@@ -74,8 +88,36 @@ static void setup_cycle_u16(uint16_t *v, uint16_t lo, uint16_t hi, uint16_t step
     if (up) { if (*v <= hi - step) *v = (uint16_t)(*v + step); else if (!repeat) *v = lo; }
     else { if (*v >= lo + step) *v = (uint16_t)(*v - step); else if (!repeat) *v = hi; }
 }
-static uint8_t summary_values(const bike_setup_t *s) {
-    return s->battery_only ? 3u : 5u;
+uint8_t bike_setup_summary_values(const bike_setup_t *s) {
+    return s->battery_only ? 4u : 6u;
+}
+static void save_failed(bike_setup_t *s, const char *status) {
+    s->step = BIKE_SUMMARY; s->cursor = bike_setup_summary_values(s); s->edit = false;
+    s->status = status;
+}
+static void save_done(bike_setup_t *s) {
+    s->step = s->battery_only ? BIKE_DONE : BIKE_CAL_INFO;
+    s->cursor = 0u; s->edit = false; s->status = "VERIFIED";
+}
+/* About 5 s in all; a question without an answer takes longer and counts as five. A motor at rest
+ * normally stores at once. */
+#define BIKE_BOOST_CHECKS   20u
+#define BIKE_BOOST_SILENCE  5u
+#define BIKE_BOOST_CHECK_MS 250u
+static void boost_failed(bike_setup_t *s) {
+    s->boost_checks = 0u;
+    save_failed(s, s->boost_tool ? "UNPLUG TOOL, SAVE AGAIN" : "BATTERY OK, BOOST FAILED");
+}
+/* The motor uses a new Boost value at once but stores it a moment later, at standstill. Only its
+ * own "stored" flag makes the save complete; until then switching off would bring the old one back. */
+static void boost_stored(bike_setup_t *s, bool ok, const uint8_t *d, uint32_t now) {
+    if (s->boost_tool) { boost_failed(s); return; } /* the answer may be meant for the tool */
+    if (ok && d && d[0] == 2u && d[4] != s->boost_extra) { s->boost_saved = d[4]; boost_failed(s); return; }
+    if (ok && d && d[0] == 2u && (d[6] & 1u)) { s->boost_checks = 0u; s->boost_saved = s->boost_extra; save_done(s); return; }
+    uint8_t used = ok ? 1u : BIKE_BOOST_SILENCE;
+    s->boost_checks = s->boost_checks > used ? (uint8_t)(s->boost_checks - used) : 0u;
+    if (s->boost_checks) { s->boost_check_ms = now + BIKE_BOOST_CHECK_MS; return; }
+    save_failed(s, "BOOST NOT STORED, KEEP ON");
 }
 /* Read-only SUMMARY rows: battery values and, in the full wizard, wheel values. */
 void bike_setup_key(bike_setup_t *s, bike_setup_key_t key, uint32_t now) {
@@ -92,7 +134,8 @@ void bike_setup_key(bike_setup_t *s, bike_setup_key_t key, uint32_t now) {
     if (bike_setup_cal_live(s) || s->step == BIKE_CAL_COUNTDOWN) {
         cal_cancel(s, now); return;
     }
-    if (s->step == BIKE_SAVING || s->active != BIKE_REQ_NONE) return;
+    /* An older motor lets the Boost question time out; the keys do not wait for it. */
+    if (s->step == BIKE_SAVING || (s->active != BIKE_REQ_NONE && s->active != BIKE_REQ_READ_BOOST)) return;
     if (key == BIKE_KEY_BACK) { s->step = BIKE_IDLE; s->holding = false; s->edit = false; return; }
     bool up = key == BIKE_KEY_UP, down = key == BIKE_KEY_DOWN, next = key == BIKE_KEY_NEXT;
     if (s->step == BIKE_BATTERY_TYPE) {
@@ -107,6 +150,10 @@ void bike_setup_key(bike_setup_t *s, bike_setup_key_t key, uint32_t now) {
                     setup_cycle_u16(&s->capacity_mah, 1000u, 60000u, 100u, up, s->repeat_active);
                 } else if (s->cursor == BIKE_BATTERY_ROW_CURRENT) {
                     setup_cycle_u8(&s->current_a, 1u, 40u, up, s->repeat_active);
+                } else if (s->cursor == BIKE_BATTERY_ROW_BOOST) {
+                    uint16_t extra = s->boost_extra;
+                    setup_cycle_u16(&extra, 0u, 200u, 5u, up, s->repeat_active);
+                    s->boost_extra = (uint8_t)extra;
                 }
             }
             return;
@@ -123,11 +170,16 @@ void bike_setup_key(bike_setup_t *s, bike_setup_key_t key, uint32_t now) {
             s->cursor = 0u; s->edit = false; s->request = BIKE_REQ_NONE; s->status = "";
             return;
         }
+        if (s->cursor == BIKE_BATTERY_ROW_BOOST && s->boost_state != BIKE_BOOST_READY) {
+            /* The row says why it cannot be set; POWER asks the motor again. */
+            s->request = s->p1_valid ? BIKE_REQ_READ_BOOST : BIKE_REQ_READ_P1;
+            return;
+        }
         s->edit = true;
         return;
     }
     if (s->step == BIKE_SUMMARY) {
-        uint8_t values = summary_values(s), rows = (uint8_t)(values + 2u);
+        uint8_t values = bike_setup_summary_values(s), rows = (uint8_t)(values + 2u);
         if (up) { s->cursor = setup_wrap_up(s->cursor, rows); return; }
         if (down) { s->cursor = setup_wrap_down(s->cursor, rows); return; }
         if (!next) return;
@@ -209,6 +261,8 @@ void bike_setup_tick(bike_setup_t *s, uint32_t now, bool wheel_stopped,
         else if ((uint32_t)(now - s->result_ms) >= result_time(s)) s->step = BIKE_IDLE;
         return;
     }
+    if (s->step == BIKE_SAVING && s->boost_checks && !s->request && !s->active &&
+        (int32_t)(now - s->boost_check_ms) >= 0) s->request = BIKE_REQ_READ_BOOST;
     if (s->step == BIKE_CAL_WARNING) {
         if (!safe) { s->holding=false;s->status=bike_setup_block_text(s->cal_block);return; }
         s->status="";
@@ -279,31 +333,41 @@ void bike_setup_result(bike_setup_t *s, bool ok, const uint8_t d[64], uint32_t n
     if (r == BIKE_REQ_READ_P1 || r == BIKE_REQ_REFRESH_P1) {
         s->p1_valid = ok && d && evist_assist_block_valid(d);
         if (!s->p1_valid) {
-            if (r == BIKE_REQ_REFRESH_P1) {
-                s->step = BIKE_SUMMARY; s->cursor = summary_values(s); s->edit = false;
-            }
+            if (r == BIKE_REQ_REFRESH_P1) save_failed(s, "BATTERY READ FAILED");
             s->status = "BATTERY READ FAILED"; return;
         }
         for (unsigned i = 0; i < 64u; ++i) s->p1[i] = d[i];
         if (r == BIKE_REQ_REFRESH_P1) {
             if (!bike_setup_battery_p1(s->p1, s->preset, s->capacity_mah, s->current_a)) {
-                s->step = BIKE_SUMMARY; s->cursor = summary_values(s); s->edit = false;
-                s->status = "BATTERY RANGE ERROR"; return;
+                save_failed(s, "BATTERY RANGE ERROR"); return;
             }
             s->request = BIKE_REQ_WRITE_P1; return;
         }
         s->capacity_mah = (uint16_t)(d[7] | ((uint16_t)d[8] << 8)); s->current_a = d[1];
+        s->preset = preset_of(d);
+        s->request = BIKE_REQ_READ_BOOST;
         s->status = ""; return;
+    }
+    if (r == BIKE_REQ_READ_BOOST) {
+        if (s->step == BIKE_SAVING && s->boost_checks) { boost_stored(s, ok, d, now); return; }
+        s->boost_state = !ok || !d ? BIKE_BOOST_NO_REPLY : d[0] == 2u ? BIKE_BOOST_READY : BIKE_BOOST_OLD_MOTOR;
+        s->boost_extra = s->boost_saved = s->boost_state == BIKE_BOOST_READY ? d[4] : 0u;
+        return;
+    }
+    if (r == BIKE_REQ_WRITE_BOOST) {
+        /* The battery is already saved and checked; only this value is missing. */
+        if (!ok) { boost_failed(s); return; }
+        s->boost_checks = BIKE_BOOST_CHECKS; boost_stored(s, true, d, now); return;
     }
     if (r == BIKE_REQ_WRITE_P1 || r == BIKE_REQ_WRITE_WHEEL) {
         if (!ok) {
-            s->step = BIKE_SUMMARY; s->cursor = summary_values(s); s->edit = false;
-            s->status = "SAVE FAILED - RETRY"; return;
+            save_failed(s, "SAVE FAILED - RETRY"); return;
         }
         if (r == BIKE_REQ_WRITE_WHEEL) { s->request = BIKE_REQ_REFRESH_P1; return; }
-        s->step = s->battery_only ? BIKE_DONE : BIKE_CAL_INFO;
-        s->cursor = 0u; s->edit = false;
-        s->status = "VERIFIED"; return;
+        if (s->boost_state == BIKE_BOOST_READY && s->boost_extra != s->boost_saved) {
+            s->boost_tool = false; s->request = BIKE_REQ_WRITE_BOOST; return;
+        }
+        save_done(s); return;
     }
     if (r == BIKE_REQ_CANCEL_LEVEL) {
         if (!ok) { s->request = BIKE_REQ_CANCEL_LEVEL; return; }

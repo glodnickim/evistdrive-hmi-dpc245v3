@@ -43,6 +43,15 @@ static bool assist_values_in_range(const uint8_t block[EVIST_ASSIST_BLOCK_LEN]) 
     return true;
 }
 
+/* The EVistDrive motor drives five levels from these slots. It fills the others itself
+ * (POWER with its own values, SPEED partly with 0), so they are neither changed nor judged. */
+static bool evistdrive_levels_ordered(const uint8_t *block, uint8_t off) {
+    static const uint8_t used[5] = {1u, 3u, 5u, 7u, 8u};
+    for (uint8_t i = 1u; i < 5u; ++i)
+        if (block[off + used[i]] < block[off + used[i - 1u]]) return false;
+    return true;
+}
+
 static uint8_t level_value(const uint8_t *block, uint8_t off, uint8_t level_count, uint8_t level) {
     return block[off + evist_assist_level_slot(level_count, level)];
 }
@@ -126,7 +135,7 @@ bool evist_assist_edit_step(uint8_t block[EVIST_ASSIST_BLOCK_LEN],
     else if (!up && v > lo) --v;
     else return false;
     block[off + slot] = v;
-    if ((profile == EVIST_PROFILE_BAFANG || profile == EVIST_PROFILE_EVISTDRIVE)) reconcile_hidden(block, level_count, off);
+    if (profile == EVIST_PROFILE_BAFANG) reconcile_hidden(block, level_count, off);
     return true;
 }
 
@@ -136,6 +145,8 @@ bool evist_assist_prepare_write(uint8_t block[EVIST_ASSIST_BLOCK_LEN],
     if ((profile == EVIST_PROFILE_BAFANG || profile == EVIST_PROFILE_EVISTDRIVE)) {
         if (!visible_monotonic(block, level_count, EVIST_ASSIST_POWER_OFF) ||
             !visible_monotonic(block, level_count, EVIST_ASSIST_SPEED_OFF)) return false;
+    }
+    if (profile == EVIST_PROFILE_BAFANG) {
         reconcile_hidden(block, level_count, EVIST_ASSIST_POWER_OFF);
         reconcile_hidden(block, level_count, EVIST_ASSIST_SPEED_OFF);
         if (!evist_assist_column_monotonic(block, EVIST_ASSIST_COLUMN_POWER) ||
@@ -145,11 +156,19 @@ bool evist_assist_prepare_write(uint8_t block[EVIST_ASSIST_BLOCK_LEN],
     return true;
 }
 
+bool evist_assist_battery_write_allowed(const uint8_t block[EVIST_ASSIST_BLOCK_LEN],
+                                        evist_firmware_profile_t profile) {
+    return profile == EVIST_PROFILE_EVISTDRIVE && evist_assist_block_valid(block);
+}
+
 bool evist_assist_write_allowed(const uint8_t block[EVIST_ASSIST_BLOCK_LEN],
                                 evist_firmware_profile_t profile) {
     if (!evist_assist_block_valid(block) || !assist_values_in_range(block)) return false;
     if (profile == EVIST_PROFILE_FAKE_TAXI) return true;
-    if (profile != EVIST_PROFILE_BAFANG && profile != EVIST_PROFILE_EVISTDRIVE) return false;
+    if (profile == EVIST_PROFILE_EVISTDRIVE)
+        return evistdrive_levels_ordered(block, EVIST_ASSIST_POWER_OFF) &&
+               evistdrive_levels_ordered(block, EVIST_ASSIST_SPEED_OFF);
+    if (profile != EVIST_PROFILE_BAFANG) return false;
     return evist_assist_column_monotonic(block, EVIST_ASSIST_COLUMN_POWER) &&
            evist_assist_column_monotonic(block, EVIST_ASSIST_COLUMN_SPEED);
 }

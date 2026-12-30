@@ -62,8 +62,20 @@ static bool is_block_write(const evist_ctrl_txn_t *t) {
     return t->kind == EVIST_TXN_WRITE_ASSIST || is_app_write(t);
 }
 
+static bool is_boost_extra(const evist_ctrl_txn_t *t) {
+    return t->kind == EVIST_TXN_READ_BOOST_EXTRA || t->kind == EVIST_TXN_WRITE_BOOST_EXTRA;
+}
+
+static bool is_boost_write(const evist_ctrl_txn_t *t) {
+    return t->kind == EVIST_TXN_WRITE_BOOST || t->kind == EVIST_TXN_WRITE_BOOST_EXTRA;
+}
+
+static bool is_boost(const evist_ctrl_txn_t *t) {
+    return t->kind == EVIST_TXN_READ_BOOST || t->kind == EVIST_TXN_WRITE_BOOST || is_boost_extra(t);
+}
+
 static uint8_t read_sub(const evist_ctrl_txn_t *t) {
-    if ((t->kind == EVIST_TXN_READ_BOOST || t->kind == EVIST_TXN_WRITE_BOOST)) return 0x38u;
+    if (is_boost(t)) return 0x38u;
     if (t->kind == EVIST_TXN_CAL_REPORT) return 0x17u;
     if (is_start_angle(t)) return 0xD9u;
     if (t->kind == EVIST_TXN_READ_ACCEL_P0 || t->kind == EVIST_TXN_WRITE_APP_P0) return 0x10u;
@@ -80,7 +92,7 @@ static bool is_write(const evist_ctrl_txn_t *t) {
 }
 
 static uint8_t payload_len(const evist_ctrl_txn_t *t) {
-    return (t->kind == EVIST_TXN_READ_BOOST || t->kind == EVIST_TXN_WRITE_BOOST) ? 8u : t->kind == EVIST_TXN_CAL_START ? 0u : t->kind == EVIST_TXN_CAL_REPORT ? 40u : is_start_angle(t) ? 2u : is_wheel(t) ? EVIST_WHEEL_PAYLOAD_LEN : EVIST_ASSIST_BLOCK_LEN;
+    return is_boost(t) ? 8u : t->kind == EVIST_TXN_CAL_START ? 0u : t->kind == EVIST_TXN_CAL_REPORT ? 40u : is_start_angle(t) ? 2u : is_wheel(t) ? EVIST_WHEEL_PAYLOAD_LEN : EVIST_ASSIST_BLOCK_LEN;
 }
 
 static void finish(evist_ctrl_txn_t *t, evist_txn_result_t result) {
@@ -159,6 +171,25 @@ bool evist_ctrl_txn_write_boost(evist_ctrl_txn_t *t, evist_firmware_profile_t pr
     begin(t, EVIST_TXN_WRITE_BOOST, now);
     t->boost_flags=flags; t->boost_seconds=seconds;
     t->step=EVIST_TXN_STEP_SEND_READ; t->due_ms=now+ASSIST_TX_TIMEOUT_MS;
+    return true;
+#endif
+}
+
+bool evist_ctrl_txn_read_boost_extra(evist_ctrl_txn_t *t, evist_firmware_profile_t profile, uint32_t now) {
+    if (!can_start(t) || profile != EVIST_PROFILE_EVISTDRIVE) return false;
+    begin(t, EVIST_TXN_READ_BOOST_EXTRA, now); return true;
+}
+
+bool evist_ctrl_txn_write_boost_extra(evist_ctrl_txn_t *t, evist_firmware_profile_t profile,
+                                      uint8_t extra_deciamp, uint32_t now) {
+#if !EVIST_ENABLE_CONFIG_WRITES
+    (void)t; (void)profile; (void)extra_deciamp; (void)now; return false;
+#else
+    if (!can_start(t) || profile != EVIST_PROFILE_EVISTDRIVE || extra_deciamp > BOOST_EXTRA_MAX) return false;
+    begin(t, EVIST_TXN_WRITE_BOOST_EXTRA, now);
+    t->boost_extra=extra_deciamp;
+    t->step=EVIST_TXN_STEP_SEND_READ; t->due_ms=now+ASSIST_TX_TIMEOUT_MS;
+    if (boost_tool_active(now)) finish(t, EVIST_TXN_TOOL_ACTIVE);
     return true;
 #endif
 }
@@ -242,6 +273,19 @@ bool evist_ctrl_txn_write_assist(evist_ctrl_txn_t *t, const uint8_t block[64],
     return true;
 }
 
+bool evist_ctrl_txn_write_battery(evist_ctrl_txn_t *t, const uint8_t block[64],
+                                  evist_firmware_profile_t profile, uint32_t now) {
+#if !EVIST_ENABLE_CONFIG_WRITES
+    (void)t; (void)block; (void)profile; (void)now;
+    return false;
+#else
+    if (!can_start(t) || !evist_assist_battery_write_allowed(block, profile)) return false;
+    copy_bytes(t->expected, block, 64u);
+    begin(t, EVIST_TXN_WRITE_APP_P1, now);
+    return true;
+#endif
+}
+
 bool evist_ctrl_txn_write_app_p1(evist_ctrl_txn_t *t, const uint8_t block[64],
                                  evist_firmware_profile_t profile, uint32_t now) {
 #if !EVIST_ENABLE_CONFIG_WRITES
@@ -311,8 +355,9 @@ static void assist_write_frame(const evist_ctrl_txn_t *t, uint8_t index, bafang_
 }
 
 static bool send_write(evist_ctrl_txn_t *t, uint32_t now, bafang_can_frame_t *f) {
-    if (t->kind == EVIST_TXN_WRITE_BOOST) {
-        f->id=controller_id(BAFANG_CAN_OP_WRITE,0x60u,0x38u); f->dlc=8u;
+    if (is_boost_write(t)) {
+        f->id=bafang_can_id_encode((bafang_can_id_t){.src=is_boost_extra(t)?BAFANG_NODE_BESST:BAFANG_NODE_HMI,
+            .dst=BAFANG_NODE_CONTROLLER,.type=BAFANG_CAN_OP_WRITE,.cmd=0x60u,.sub=0x38u}); f->dlc=8u;
         copy_bytes(f->data,t->expected,8u); t->write_attempts++;
         t->step=EVIST_TXN_STEP_WAIT_ACK; t->due_ms=now+WHEEL_ACK_MS;
         return true;
@@ -360,6 +405,8 @@ static bool send_read(evist_ctrl_txn_t *t, uint32_t now, bafang_can_frame_t *f) 
         window = 450u;
     } else {
         (void)bafang_build_read_query(f, BAFANG_NODE_CONTROLLER, 0x60u, read_sub(t));
+        if (is_boost_extra(t)) f->id=bafang_can_id_encode((bafang_can_id_t){.src=BAFANG_NODE_BESST,
+            .dst=BAFANG_NODE_CONTROLLER,.type=BAFANG_CAN_OP_READ,.cmd=0x60u,.sub=0x38u});
         t->read_attempts++;
         t->block_start_seen = false;
         window = is_accel_block(t) ? ACCEL_BLOCK_READ_MS : ASSIST_READ_MS;
@@ -393,7 +440,7 @@ bool evist_ctrl_txn_torque_next_tx(evist_ctrl_txn_t *t, evist_firmware_profile_t
 
 bool evist_ctrl_txn_next_tx(evist_ctrl_txn_t *t, uint32_t now, bafang_can_frame_t *out) {
     if (!t || !out) return false;
-    if(t->kind==EVIST_TXN_WRITE_BOOST)evist_ctrl_txn_tick(t,now);
+    if(is_boost_write(t))evist_ctrl_txn_tick(t,now);
     frame_clear(out);
     if (t->kind == EVIST_TXN_TORQUE_ZERO) return false;
     if (t->step == EVIST_TXN_STEP_SEND_WRITE) return send_write(t, now, out);
@@ -449,12 +496,21 @@ static bool window_closed(const evist_ctrl_txn_t *t, uint32_t now) {
 }
 
 void evist_ctrl_txn_on_frame(evist_ctrl_txn_t *t, const bafang_can_frame_t *f, uint32_t now) {
-    if (!evist_ctrl_txn_busy(t) || !f || window_closed(t, now)) return;
+    if (!t || !f) return;
     bafang_can_id_t id = bafang_can_id_decode(f->id);
+    if (id.src == BAFANG_NODE_BESST) {
+        /* A tool's frame between our read, write and check: its change must not be undone, and the
+         * next reply may be meant for it. */
+        boost_tool_seen(now);
+        if (evist_ctrl_txn_busy(t) && t->kind == EVIST_TXN_WRITE_BOOST_EXTRA) finish(t, EVIST_TXN_TOOL_ACTIVE);
+        return;
+    }
+    if (!evist_ctrl_txn_busy(t) || window_closed(t, now)) return;
     if (!from_controller_to_us(&id)) return;
 
-    if (t->kind == EVIST_TXN_READ_BOOST || t->kind == EVIST_TXN_WRITE_BOOST) {
-        if (id.dst!=BAFANG_NODE_HMI || id.cmd!=0x60u || id.sub!=0x38u ||
+    if (is_boost(t)) {
+        const bool extra=is_boost_extra(t);
+        if (id.dst!=(extra?BAFANG_NODE_BESST:BAFANG_NODE_HMI) || id.cmd!=0x60u || id.sub!=0x38u ||
             (t->step!=EVIST_TXN_STEP_WAIT_READ && t->step!=EVIST_TXN_STEP_WAIT_ACK)) return;
         if (id.type==BAFANG_CAN_OP_ERROR_ACK) { finish(t,EVIST_TXN_NACK); return; }
         if (id.type!=BAFANG_CAN_OP_NORMAL_ACK) return;
@@ -462,19 +518,26 @@ void evist_ctrl_txn_on_frame(evist_ctrl_txn_t *t, const bafang_can_frame_t *f, u
             /* The controller acknowledges with the new values. Other values are a late reply to an
              * earlier read of the same register, not the acknowledgement. */
             if (f->dlc==8u && !same_bytes(t->expected+1,f->data+1,4u)) return;
+            /* A motor with version 2 always answers with the complete block. */
+            boost_settings_t accepted;
+            if (extra && !boost_decode_extra(f->data,f->dlc,&accepted)) return;
             t->ack_seen=true; t->ack_count++; t->final_ack_seen=true;
             t->step=EVIST_TXN_STEP_SEND_READ; t->due_ms=now+ASSIST_TX_TIMEOUT_MS;
             return;
         }
         boost_settings_t settings;
-        if (!boost_decode(f->data,f->dlc,&settings)) { finish(t,EVIST_TXN_REJECTED); return; }
-        if (t->kind==EVIST_TXN_WRITE_BOOST && !t->write_attempts) {
-            settings.flags=(uint8_t)((settings.flags & ~3u) | t->boost_flags);
-            settings.seconds=t->boost_seconds; boost_encode(&settings,t->expected);
+        const bool old_motor=t->kind==EVIST_TXN_READ_BOOST_EXTRA && boost_decode(f->data,f->dlc,&settings);
+        if (!old_motor && !(extra?boost_decode_extra:boost_decode)(f->data,f->dlc,&settings)) { finish(t,EVIST_TXN_REJECTED); return; }
+        if (is_boost_write(t) && !t->write_attempts) {
+            if (extra) { settings.current=t->boost_extra; boost_encode_extra(&settings,t->expected); }
+            else {
+                settings.flags=(uint8_t)((settings.flags & ~3u) | t->boost_flags);
+                settings.seconds=t->boost_seconds; boost_encode(&settings,t->expected);
+            }
             t->step=EVIST_TXN_STEP_SEND_WRITE; t->due_ms=now+ASSIST_TX_TIMEOUT_MS;
         } else {
             copy_bytes(t->readback,f->data,8u);
-            finish(t,t->kind==EVIST_TXN_WRITE_BOOST && !same_bytes(t->expected+1,f->data+1,4u) ?
+            finish(t,is_boost_write(t) && !same_bytes(t->expected+1,f->data+1,4u) ?
                      EVIST_TXN_MISMATCH : EVIST_TXN_OK);
         }
         return;
@@ -606,7 +669,7 @@ void evist_ctrl_txn_on_service(evist_ctrl_txn_t *t, const bafang_service_message
 
 void evist_ctrl_txn_tick(evist_ctrl_txn_t *t, uint32_t now) {
     if (!evist_ctrl_txn_busy(t)) return;
-    if (t->kind==EVIST_TXN_WRITE_BOOST) {
+    if (is_boost_write(t)) {
         if (expired(now,t->due_ms)) {
             if (t->step==EVIST_TXN_STEP_SEND_READ || t->step==EVIST_TXN_STEP_SEND_WRITE) finish(t,EVIST_TXN_TX_TIMEOUT);
             else if (t->step==EVIST_TXN_STEP_WAIT_ACK) finish(t,EVIST_TXN_NO_ACK);
@@ -697,6 +760,7 @@ const char *evist_txn_result_text(evist_txn_result_t result) {
     case EVIST_TXN_NACK:        return "CONTROLLER NACK";
     case EVIST_TXN_REJECTED:    return "CONTROLLER REJECTED";
     case EVIST_TXN_NOT_SENT:    return "NOT SENT";
+    case EVIST_TXN_TOOL_ACTIVE: return "UNPLUG TOOL, SAVE AGAIN";
     default:                     return "UNKNOWN";
     }
 }

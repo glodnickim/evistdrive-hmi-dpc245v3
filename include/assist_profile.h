@@ -64,7 +64,13 @@ bool evist_assist_column_monotonic(const uint8_t block[EVIST_ASSIST_BLOCK_LEN],
 bool evist_assist_prepare_write(uint8_t block[EVIST_ASSIST_BLOCK_LEN],
                                 evist_firmware_profile_t profile, uint8_t level_count);
 
-/* Policy check at the transaction boundary (independent of the UI). */
+/* Battery setup sends back the block the motor has just returned, with only the battery fields
+ * changed. The assist levels in it are the motor's own, so their order is not a reason to refuse. */
+bool evist_assist_battery_write_allowed(const uint8_t block[EVIST_ASSIST_BLOCK_LEN],
+                                        evist_firmware_profile_t profile);
+
+/* Policy check at the transaction boundary (independent of the UI). BAFANG: all nine slots in
+ * order. EVISTDRIVE: the five slots that motor uses. */
 bool evist_assist_write_allowed(const uint8_t block[EVIST_ASSIST_BLOCK_LEN],
                                 evist_firmware_profile_t profile);
 

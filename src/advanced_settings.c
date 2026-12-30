@@ -321,12 +321,16 @@ uint8_t evist_advanced_assist_cell_value(const evist_advanced_t *a, uint8_t cell
 
 /* ---- WHEEL page --------------------------------------------------------- */
 
+static uint16_t speed_max(const evist_advanced_t *a) {
+    return a->committed.firmware_profile == EVIST_PROFILE_EVISTDRIVE ? EVIST_RIDE_EVISTDRIVE_MAX : EVIST_WHEEL_SPEED_MAX;
+}
+
 static void wheel_edit(evist_advanced_t *a, bool up) {
     bool changed = false;
     if (a->cursor == EVIST_WHEEL_ROW_SPEED) {
         if (a->ride_effective_mode == EVIST_RIDE_OFFROAD)
             changed = clamp_step_u16(&a->wheel_speed_centi_kph, a->ride_committed.legal_x100,
-                                     EVIST_WHEEL_SPEED_MAX, EVIST_WHEEL_SPEED_STEP, up);
+                                     speed_max(a), EVIST_WHEEL_SPEED_STEP, up);
         else a->status = "LEGAL MODE - MAX LOCKED";
     }
     else if (a->cursor == EVIST_WHEEL_ROW_CIRC)
@@ -349,9 +353,9 @@ bool evist_advanced_wheel_stage(evist_advanced_t *a) {
     }
     if (a->wheel_speed_centi_kph < (a->ride_effective_mode == EVIST_RIDE_OFFROAD ?
                                      a->ride_committed.legal_x100 : EVIST_WHEEL_SPEED_MIN) ||
-        a->wheel_speed_centi_kph > EVIST_WHEEL_SPEED_MAX ||
+        a->wheel_speed_centi_kph > speed_max(a) ||
         a->wheel_circumference_mm < EVIST_WHEEL_CIRC_MIN || a->wheel_circumference_mm > EVIST_WHEEL_CIRC_MAX) {
-        a->status = "RANGE 10-70 KM/H, CIRC 500-3000";
+        a->status = speed_max(a) == EVIST_WHEEL_SPEED_MAX ? "RANGE 10-70 KM/H, CIRC 500-3000" : "RANGE 10-60 KM/H, CIRC 500-3000";
         return false;
     }
     return true;
@@ -579,7 +583,7 @@ static void preference_edit(evist_advanced_t *a, bool up) {
                                   EVIST_RIDE_LEGAL_STEP,up);
         else if (a->cursor == 3u)
             (void)clamp_step_u16(&a->ride_working.offroad_x100,a->ride_working.legal_x100,
-                                  EVIST_RIDE_OFFROAD_MAX,EVIST_RIDE_OFFROAD_STEP,up);
+                                  speed_max(a),EVIST_RIDE_OFFROAD_STEP,up);
         break;
     default:
         break;

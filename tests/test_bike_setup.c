@@ -41,15 +41,16 @@ static void machine(void) {
     assert(s.step==BIKE_BATTERY_TYPE && s.cursor==BIKE_BATTERY_ROW_TYPE && s.preset==BIKE_BATTERY_CUSTOM);
     bike_setup_key(&s,BIKE_KEY_DOWN,0); assert(s.cursor==BIKE_BATTERY_ROW_CAPACITY && s.capacity_mah==10000);
     bike_setup_key(&s,BIKE_KEY_DOWN,0); assert(s.cursor==BIKE_BATTERY_ROW_CURRENT && s.current_a==15);
+    bike_setup_key(&s,BIKE_KEY_DOWN,0); assert(s.cursor==BIKE_BATTERY_ROW_BOOST);
     bike_setup_key(&s,BIKE_KEY_DOWN,0); assert(s.cursor==BIKE_BATTERY_ROW_NEXT);
     bike_setup_key(&s,BIKE_KEY_NEXT,0);
     assert(s.step==BIKE_SUMMARY && s.cursor==0 && s.preset==BIKE_BATTERY_CUSTOM);
-    for(unsigned i=0;i<5;i++) bike_setup_key(&s,BIKE_KEY_DOWN,0);
-    assert(s.cursor==5);
+    for(unsigned i=0;i<6;i++) bike_setup_key(&s,BIKE_KEY_DOWN,0);
+    assert(s.cursor==6);
     bike_setup_key(&s,BIKE_KEY_NEXT,0);
     assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_WRITE_WHEEL);
     bike_setup_result(&s,false,0,0);
-    assert(s.step==BIKE_SUMMARY && s.p1_valid && s.cursor==5);
+    assert(s.step==BIKE_SUMMARY && s.p1_valid && s.cursor==6);
     bike_setup_key(&s,BIKE_KEY_NEXT,0);
     assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_WRITE_WHEEL);
     bike_setup_result(&s,true,0,0);
@@ -118,9 +119,7 @@ static void battery_list(void) {
     assert(s.cursor==BIKE_BATTERY_ROW_BACK && s.preset==BIKE_BATTERY_CUSTOM);
     bike_setup_key(&s,BIKE_KEY_DOWN,0);
     assert(s.cursor==BIKE_BATTERY_ROW_TYPE);
-    bike_setup_key(&s,BIKE_KEY_DOWN,0);
-    bike_setup_key(&s,BIKE_KEY_DOWN,0);
-    bike_setup_key(&s,BIKE_KEY_DOWN,0);
+    for(unsigned i=0;i<4u;i++) bike_setup_key(&s,BIKE_KEY_DOWN,0);
     assert(s.cursor==BIKE_BATTERY_ROW_NEXT);
     bike_setup_key(&s,BIKE_KEY_NEXT,0);
     assert(s.step==BIKE_BATTERY_TYPE && s.request==BIKE_REQ_READ_P1 && !strcmp(s.status,"READ FIRST"));
@@ -130,6 +129,8 @@ static void battery_list(void) {
     /* Cursor moves without editing values; POWER enters edit and leaves it. */
     bike_setup_open(&s,true,false);
     assert(bike_setup_take_request(&s,&r)); bike_setup_result(&s,true,p1,0);
+    assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_READ_BOOST); bike_setup_result(&s,false,0,0);
+    assert(s.boost_state==BIKE_BOOST_NO_REPLY);
     assert(s.cursor==BIKE_BATTERY_ROW_TYPE && s.preset==BIKE_BATTERY_CUSTOM);
     bike_setup_key(&s,BIKE_KEY_DOWN,0); assert(s.cursor==BIKE_BATTERY_ROW_CAPACITY && s.capacity_mah==10000);
     bike_setup_key(&s,BIKE_KEY_NEXT,0); assert(s.edit && s.capacity_mah==10000);
@@ -166,10 +167,10 @@ static void battery_list(void) {
 
     /* NEXT -> SUMMARY; SUMMARY BACK keeps the edited values. */
     s.capacity_mah=14000;
-    bike_setup_key(&s,BIKE_KEY_DOWN,0); assert(s.cursor==BIKE_BATTERY_ROW_NEXT);
+    bike_setup_key(&s,BIKE_KEY_DOWN,0); bike_setup_key(&s,BIKE_KEY_DOWN,0); assert(s.cursor==BIKE_BATTERY_ROW_NEXT);
     bike_setup_key(&s,BIKE_KEY_NEXT,0);
     assert(s.step==BIKE_SUMMARY && s.cursor==0);
-    bike_setup_key(&s,BIKE_KEY_UP,0); assert(s.cursor==4); /* BACK on a 3-value summary */
+    bike_setup_key(&s,BIKE_KEY_UP,0); assert(s.cursor==5); /* BACK on a 4-value summary */
     bike_setup_key(&s,BIKE_KEY_NEXT,0);
     assert(s.step==BIKE_BATTERY_TYPE && s.cursor==BIKE_BATTERY_ROW_TYPE);
     assert(s.preset==BIKE_BATTERY_40 && s.capacity_mah==14000 && s.current_a==2);
@@ -202,7 +203,7 @@ static void battery_list(void) {
 static void save_presets(void) {
     uint8_t old[64]={0};
     old[1]=15; old[7]=0x10; old[8]=0x27; old[63]=evist_assist_checksum(old);
-    for (unsigned i = 0; i < 5u; ++i) {
+    for (unsigned i = 0; i < 6u; ++i) {
         bike_setup_t s; bike_setup_request_t r;
         bike_setup_open(&s,true,false);
         assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_READ_P1);
@@ -211,7 +212,7 @@ static void save_presets(void) {
         s.cursor=BIKE_BATTERY_ROW_NEXT;
         bike_setup_key(&s,BIKE_KEY_NEXT,0);
         assert(s.step==BIKE_SUMMARY);
-        s.cursor=3; /* SAVE */
+        s.cursor=4; /* SAVE */
         bike_setup_key(&s,BIKE_KEY_NEXT,0);
         assert(s.step==BIKE_SAVING);
         assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_REFRESH_P1);
@@ -228,16 +229,44 @@ static void save_presets(void) {
     }
 }
 
+/* Full wizard: wheel and battery are stored, Boost is not; SAVE repeats all of it and goes on. */
+static void full_retry(void) {
+    bike_setup_t s; bike_setup_request_t r; uint8_t p1[64]={0},boost[64]={2,7,30,20,20,0,1};
+    p1[1]=15; p1[7]=0x10; p1[8]=0x27; p1[63]=evist_assist_checksum(p1);
+    bike_setup_open(&s,false,false);
+    assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_READ_P1); bike_setup_result(&s,true,p1,0);
+    assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_READ_BOOST); bike_setup_result(&s,true,boost,0);
+    s.step=BIKE_SUMMARY; s.cursor=bike_setup_summary_values(&s); s.boost_extra=60;
+    for(unsigned round=0;round<3u;round++) {
+        uint32_t now=1000u*round;
+        assert(s.step==BIKE_SUMMARY && s.cursor==bike_setup_summary_values(&s)); bike_setup_key(&s,BIKE_KEY_NEXT,now);
+        assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_WRITE_WHEEL); bike_setup_result(&s,true,0,now);
+        assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_REFRESH_P1); bike_setup_result(&s,true,p1,now);
+        assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_WRITE_P1); bike_setup_result(&s,true,0,now);
+        assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_WRITE_BOOST);
+        if(round==0u) { s.boost_tool=true; bike_setup_result(&s,false,0,now); assert(!strcmp(s.status,"UNPLUG TOOL, SAVE AGAIN")); continue; }
+        boost[4]=60; boost[6]=0; bike_setup_result(&s,true,boost,now); assert(s.step==BIKE_SAVING);
+        for(unsigned t=0;round==1u && s.step==BIKE_SAVING;t+=10u) {
+            bike_setup_tick(&s,now+t,true,true,true,true,false); assert(t<20000u);
+            if(bike_setup_take_request(&s,&r)) { assert(r==BIKE_REQ_READ_BOOST); bike_setup_result(&s,true,boost,now+t); }
+        }
+        if(round==1u) { assert(!strcmp(s.status,"BOOST NOT STORED, KEEP ON")); continue; }
+        bike_setup_tick(&s,now+250u,true,true,true,true,false);
+        boost[6]=1; assert(bike_setup_take_request(&s,&r) && r==BIKE_REQ_READ_BOOST); bike_setup_result(&s,true,boost,now+260u);
+        assert(s.step==BIKE_CAL_INFO && !strcmp(s.status,"VERIFIED") && s.boost_saved==60);
+    }
+}
 int main(void) {
+    full_retry();
     confirm_ux();
     machine();
     battery_list();
     save_presets();
-    static const uint8_t nominal[] = {36u, 40u, 48u, 52u};
-    static const uint8_t maximum[] = {44u, 48u, 56u, 59u};
-    static const unsigned cutoff[] = {29988u, 32997u, 38998u, 41990u};
+    static const uint8_t nominal[] = {36u, 40u, 43u, 48u, 52u};
+    static const uint8_t maximum[] = {44u, 48u, 52u, 56u, 59u};
+    static const unsigned cutoff[] = {29988u, 32997u, 35989u, 38998u, 41990u};
     uint8_t p1[64], before[64];
-    for (unsigned i = 0; i < 4u; ++i) {
+    for (unsigned i = 0; i < 5u; ++i) {
         memset(p1, 0x55, sizeof(p1));
         assert(bike_setup_battery_p1(p1, (bike_battery_preset_t)i, 1000u, 1u));
         assert(p1[0] == nominal[i] && p1[2] == maximum[i]);
@@ -250,12 +279,12 @@ int main(void) {
     assert(!bike_setup_battery_p1(p1, BIKE_BATTERY_36, 60001u, 1u));
     assert(!bike_setup_battery_p1(p1, BIKE_BATTERY_36, 1000u, 0u));
     assert(!bike_setup_battery_p1(p1, BIKE_BATTERY_36, 1000u, 41u));
-    assert(!bike_setup_battery_p1(p1, (bike_battery_preset_t)5, 1000u, 1u));
+    assert(!bike_setup_battery_p1(p1, (bike_battery_preset_t)6, 1000u, 1u));
     assert(memcmp(before, p1, sizeof(p1)) == 0);
     assert(bike_setup_battery_p1(p1, BIKE_BATTERY_CUSTOM, 60000u, 40u));
     assert(p1[0] == before[0] && p1[2] == before[2] && p1[3] == before[3] && p1[4] == before[4]);
     assert(p1[7] == 0x60u && p1[8] == 0xeau && p1[1] == 40u);
     assert(evist_assist_block_valid(p1));
-    puts("bike setup: PASS (battery boundaries + 11S + list wizard + calibration safety)");
+    puts("bike setup: PASS (battery boundaries + 11S + 12S + list wizard + calibration safety)");
     return 0;
 }

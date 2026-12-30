@@ -105,7 +105,9 @@ static void test_assist_profile(void) {
     b[EVIST_ASSIST_POWER_OFF] = 100u; b[EVIST_ASSIST_POWER_OFF + 1u] = 0u; b[63] = evist_assist_checksum(b);
     check(!evist_assist_write_allowed(b, EVIST_PROFILE_BAFANG), "BAFANG descending POWER column rejected at write boundary");
     check(evist_assist_write_allowed(b, EVIST_PROFILE_FAKE_TAXI), "FAKE TAXI keeps free order");
-    check(!evist_assist_write_allowed(b, EVIST_PROFILE_EVISTDRIVE), "EVISTDRIVE uses BAFANG order validation");
+    check(evist_assist_write_allowed(b, EVIST_PROFILE_EVISTDRIVE), "EVISTDRIVE: slot 0 is filled by the motor and not judged");
+    b[EVIST_ASSIST_POWER_OFF + 1u] = 100u; b[EVIST_ASSIST_POWER_OFF + 3u] = 0u; b[63] = evist_assist_checksum(b);
+    check(!evist_assist_write_allowed(b, EVIST_PROFILE_EVISTDRIVE), "EVISTDRIVE descending level 1/2 rejected");
     block_fixture(b);
     b[EVIST_ASSIST_SPEED_OFF + 8u] = 0u; b[63] = evist_assist_checksum(b);
     check(!evist_assist_write_allowed(b, EVIST_PROFILE_BAFANG), "BAFANG descending hidden SPEED slot rejected");

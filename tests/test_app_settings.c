@@ -741,7 +741,7 @@ static void test_evistdrive_phone_assist(void) {
             b.a3[215u+j]=50u;
             b.a3[225u+j]=(uint8_t)(10u+j*10u);
         }
-        if(descending)b.a3[216]=0u; /* SPEED byte 50 below byte 49 */
+        if(descending)b.a3[218]=0u; /* SPEED of level 2 (byte 52) below level 1 (byte 50) */
         dpc245_app_t app={0};dpc245_settings_t st;dpc245_settings_defaults(&st);dpc245_app_init(&app,&st);
         app.advanced.committed.firmware_profile=EVIST_PROFILE_EVISTDRIVE;
         evist_can_router_t router;evist_can_router_init(&router);

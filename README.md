@@ -11,7 +11,7 @@ Independent, GPL-3.0-or-later firmware for the Bafang DPC245 V3 and V2 bicycle d
 - 320 × 170 dashboard with STANDARD, YELLOW, ARC and WEDGE themes, ten lower information panels, ride statistics, battery and power views.
 - Assist selection, physical-key Walk control, RIDE MODE, temperature warnings, menus and configurable display lighting.
 - CAN telemetry and service transport, controller settings with validation and read-back, BLE application transport and update entry.
-- `SETUP`: guided wheel and battery setup (10S, 11S, 13S, 14S or custom), motor position calibration with safety checks and a clear result, and torque sensor zero for Bafang and Fake Taxi motors.
+- `SETUP`: guided wheel and battery setup (10S, 11S, 12S, 13S, 14S or custom) with the extra Boost current, motor position calibration with safety checks and a clear result, and torque sensor zero for Bafang and Fake Taxi motors.
 - Timed `BOOST` with compatible controllers: hold UP for 2 seconds on any mode; the seconds left are shown in place of the mode letter.
 - Error history and live error status with two-digit codes.
 - External SPI settings storage with a CRC-protected record ring and a host screen simulator.
@@ -41,7 +41,7 @@ The primary target is a Bafang DPC245 V3 display with a GD32F303 family MCU in L
 
 The same firmware also runs on the Bafang DPC245 V2 display. V2 and V3 share all application code and differ only in a small per-board layer (display identity, radio UART and settings-memory id). On V2 the display, keys, CAN and riding were verified on hardware; settings persistence has not yet been reconfirmed through a full power cycle on that build; **BLE to the phone app is not supported on V2 yet**: that display uses a different radio module and the link has not been tested. Prebuilt images for both displays are on the [releases page](https://github.com/glodnickim/evistdrive-hmi-dpc245v3/releases).
 
-The author uses this firmware regularly. Version 10.39: functions added in 10.32–10.39 were checked with host tests and the simulator. Version 10.39 has not yet been confirmed on a display. Verify display and controller settings on your own setup.
+The author uses this firmware regularly. Version 10.40: functions added in 10.32–10.40 were checked with host tests and the simulator. Version 10.40 has not yet been confirmed on a display. Verify display and controller settings on your own setup.
 
 ## Build and update
 

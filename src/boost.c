@@ -15,13 +15,25 @@ static uint8_t crc8(const uint8_t *p) {
     for (unsigned i=0;i<7u;i++) { crc^=p[i]; for(unsigned j=0;j<8u;j++) crc=(uint8_t)((crc&0x80u)?(crc<<1)^7u:crc<<1); }
     return crc;
 }
-bool boost_decode(const uint8_t *d,uint8_t len,boost_settings_t *s) {
-    if (!d || !s || len!=8u || d[0]!=1u || (d[1]&0xf8u) || d[2]<10u || d[2]>60u || d[2]%10u || d[3]<5u || d[3]>30u || (d[4] && (d[4]<10u || d[4]>160u)) || d[5] || (d[6]&0xfeu) || crc8(d)!=d[7]) return false;
+static bool decode(const uint8_t *d,uint8_t len,uint8_t version,boost_settings_t *s) {
+    if (!d || !s || len!=8u || d[0]!=version || (d[1]&0xf8u) || d[2]<10u || d[2]>60u || d[2]%10u || d[3]<5u || d[3]>30u || (version==1u ? d[4] && (d[4]<10u || d[4]>160u) : d[4]>BOOST_EXTRA_MAX) || d[5] || (d[6]&0xfeu) || crc8(d)!=d[7]) return false;
     s->flags=d[1];s->seconds=d[2];s->strength=d[3];s->current=d[4];s->persisted=d[6];return true;
 }
-void boost_encode(const boost_settings_t *s,uint8_t d[8]) {
+bool boost_decode(const uint8_t *d,uint8_t len,boost_settings_t *s) { return decode(d,len,1u,s); }
+bool boost_decode_extra(const uint8_t *d,uint8_t len,boost_settings_t *s) { return decode(d,len,2u,s); }
+static void encode(const boost_settings_t *s,uint8_t version,uint8_t d[8]) {
     if (!s || !d) return;
-    d[0]=1u;d[1]=s->flags;d[2]=s->seconds;d[3]=s->strength;d[4]=s->current;d[5]=0u;d[6]=0u;d[7]=crc8(d);
+    d[0]=version;d[1]=s->flags;d[2]=s->seconds;d[3]=s->strength;d[4]=s->current;d[5]=0u;d[6]=0u;d[7]=crc8(d);
+}
+void boost_encode(const boost_settings_t *s,uint8_t d[8]) { encode(s,1u,d); }
+void boost_encode_extra(const boost_settings_t *s,uint8_t d[8]) { encode(s,2u,d); }
+static bool tool_seen;
+static uint32_t tool_ms, tool_frames;
+void boost_tool_seen(uint32_t now_ms) { tool_seen = true; tool_ms = now_ms; tool_frames++; }
+uint32_t boost_tool_frames(void) { return tool_frames; }
+bool boost_tool_active(uint32_t now_ms) {
+    if (tool_seen && (uint32_t)(now_ms - tool_ms) >= BOOST_TOOL_QUIET_MS) tool_seen = false;
+    return tool_seen;
 }
 bool boost_available(void) { return available; }
 const boost_settings_t *boost_settings(void) { return &settings; }

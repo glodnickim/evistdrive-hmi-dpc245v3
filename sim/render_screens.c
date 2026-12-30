@@ -358,6 +358,7 @@ static void sample_telemetry(evist_can_router_t *r) {
 /* Targeted adv_row cases, selected and edited: every prefix length of a long value (so the
  * x=150 / move-left boundary is crossed), checking placement, retained text and maximal prefix;
  * an impossible name draws no value. Expected values use the traced name end, not a copy of it. */
+extern unsigned ui_dashboard_adv_row_cuts;
 static void adv_row_selftest(void){
     static const char long_v[]="0123456789ABCDEFGHIJKLMNOPQRSTUVW";
     char v[40];
@@ -1144,6 +1145,20 @@ int main(int argc, char **argv) {
         box_count=0;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
         check_layout(name);dump(name);
     }
+    /* Battery page: every row under the cursor (the list scrolls), each Boost state and each type. */
+    for(unsigned view=0;view<2u;++view)for(unsigned state=BIKE_BOOST_UNKNOWN;state<=BIKE_BOOST_NO_REPLY;++state)
+        for(unsigned row=0;row<(view?bike_setup_summary_values(&app.setup)+2u:BIKE_BATTERY_ROW_BACK+1u);++row){
+            app.setup.step=view?BIKE_SUMMARY:BIKE_BATTERY_TYPE;app.setup.cursor=(uint8_t)row;
+            app.setup.boost_state=(bike_boost_state_t)state;app.setup.boost_extra=200u;
+            app.setup.preset=(bike_battery_preset_t)(row%(BIKE_BATTERY_CUSTOM+1u));
+            app.setup.edit=!view && row<=BIKE_BATTERY_ROW_BOOST && state==BIKE_BOOST_READY;
+            app.setup.status=view && state==BIKE_BOOST_READY?(row&1u?"BOOST NOT STORED, KEEP ON":row&2u?"UNPLUG TOOL, SAVE AGAIN":"BATTERY OK, BOOST FAILED"):"";
+            char name[40];snprintf(name,sizeof(name),"battery_%s_boost%u_row%u",view?"summary":"list",state,row);
+            box_count=0;ui_dashboard_adv_row_cuts=0u;ui_dashboard_draw(&app,&router,&adc,&hw,0u,true,true,true,1000u,&status);
+            if(ui_dashboard_adv_row_cuts){printf("LAYOUT %s: %u value(s) cut\n",name,ui_dashboard_adv_row_cuts);layout_issues++;}
+            check_layout(name);dump(name);
+        }
+    app.setup.edit=false;app.setup.cursor=0;app.setup.status="";
     app.setup.step=BIKE_CAL_WARNING;
     for(unsigned reason=BIKE_CAL_BLOCK_NONE;reason<=BIKE_CAL_BLOCK_NO_DATA;++reason){
         app.setup.cal_block=(bike_cal_block_t)reason;
